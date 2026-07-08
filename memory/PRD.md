@@ -9,6 +9,14 @@ Chef AI — professional kitchen assistant for chefs/caterers (Verona family bot
 - **Rules engine (7)**: buffet -30/40%, banqueting>10 sous-vide+D-1/D-Day, non-linear scaling warning, food-cost targets by context, buffet holding limits, off-site=transportable equipment, **rule 7 = ready-to-use professional ingredient formats (frozen/HoReCa/quarta gamma)**.
 
 ## Implemented
+### Phase 3 (2026-07-08)
+- **Global persistent language + auto-localized sheet content**: language is app-wide (LangContext + storage, browser detection, RTL on web). Opening any sheet auto-renders its CONTENT in the current language via `POST /api/sheet/localize` (translation cached in `sheet_translations` per base+language → instant on repeat, no re-LLM). In-sheet language modal now sets the global language. Verified IT & RO end-to-end by testing_agent (30/30 backend tests, no extra tap).
+- **Rule 8 (equipment scales / batch planning)**: exceeding equipment capacity switches to high-volume gear (brasiera/tilting pan) + explicit batch plan. Verified live: Risotto 200 covers → brasiera + batches.
+- **Real Scapin photos** as local assets: 6 dish photos, landing hero (shopfront cover), story photo strip (exterior/counter/erminio). Renamed demo → "Bigoli al ragù d'anatra"; replaced "Baccalà alla vicentina" → "Baccalà mantecato"; both regenerated.
+- **Share/OG uses real photos**: dish's own photo for shared sheet links, cover crop (1200x630, `og-cover.jpg`) site-wide; images served from backend `GET /api/img/*`.
+- i18n: Italian, Romanian, Arabic dictionaries completed for landing + sheet chrome; category badge routed through i18n.
+
+
 ### Phase 1 (2026-07-08)
 - Landing, Generator, Sheet View (live re-scale, editable costs, translate, print).
 

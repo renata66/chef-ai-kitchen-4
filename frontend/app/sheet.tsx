@@ -188,6 +188,9 @@ export default function SheetView() {
   const alignText = rtl ? { textAlign: "right" as const, writingDirection: "rtl" as const } : {};
   const currentLangLabel = LANGS.find((l) => l.code === appLang)?.code.toUpperCase() || "EN";
   const heroImg = params.demo && DISH_IMAGES[params.demo as string] ? DISH_IMAGES[params.demo as string] : BRAND.exterior;
+  const CAT_KEY: Record<string, string> = { starter: "catStarter", first: "catFirst", main: "catMain", dessert: "catDessert", "finger food": "catFinger" };
+  const catRaw = (sheet.category || "").toLowerCase();
+  const categoryLabel = CAT_KEY[catRaw] ? t(CAT_KEY[catRaw]) : sheet.category;
 
   return (
     <View style={styles.container}>
@@ -217,7 +220,7 @@ export default function SheetView() {
           <Image source={heroImg} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
           <LinearGradient colors={["rgba(44,42,40,0.1)", "rgba(44,42,40,0.85)"]} style={StyleSheet.absoluteFill} />
           <View style={styles.heroText}>
-            <Text style={styles.category}>{sheet.category?.toUpperCase()}</Text>
+            <Text style={styles.category}>{categoryLabel?.toUpperCase()}</Text>
             <Text style={styles.dishTitle}>{sheet.dish_name}</Text>
           </View>
         </View>
