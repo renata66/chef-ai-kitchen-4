@@ -7,6 +7,7 @@ import html as html_escape
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import json
+import re
 import logging
 import time
 import asyncio
@@ -78,16 +79,34 @@ class TranslateRequest(BaseModel):
 
 # ---------------- Rate limiting (anonymous) ----------------
 _rate: Dict[str, List[float]] = {}
-RATE_LIMIT = 15
+RATE_LIMIT = 30
 RATE_WINDOW = 3600
+MAX_SHEET_BYTES = 60_000
+MAX_TEXT_CHARS = 20_000
+SAFE_FILENAME = re.compile(r"^[A-Za-z0-9._-]+$")
 
-def check_rate(ip: str):
+def get_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "anon"
+
+def check_rate(request: Request):
+    ip = get_ip(request)
     now = time.time()
     hits = [t for t in _rate.get(ip, []) if now - t < RATE_WINDOW]
     if len(hits) >= RATE_LIMIT:
-        raise HTTPException(status_code=429, detail="Rate limit reached. Please sign in to keep generating.")
+        raise HTTPException(status_code=429, detail="Rate limit reached. Please try again later.")
     hits.append(now)
     _rate[ip] = hits
+
+def guard_sheet_size(sheet: Dict[str, Any]):
+    try:
+        size = len(json.dumps(sheet, ensure_ascii=False).encode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid sheet payload.")
+    if size > MAX_SHEET_BYTES:
+        raise HTTPException(status_code=413, detail="Payload too large.")
 
 # ---------------- LLM ----------------
 SHEET_SCHEMA = """{
@@ -264,14 +283,15 @@ async def generate(req: GenerateRequest, request: Request):
         req.dish = recipe["dish"]
         req.covers = req.covers or 4
     else:
-        ip = request.client.host if request.client else "anon"
-        check_rate(ip)
+        check_rate(request)
 
     job_id = await create_job(lambda jid: run_generate_job(jid, req))
     return {"status": "pending", "job_id": job_id}
 
 @api_router.post("/sheet/translate")
-async def translate(req: TranslateRequest):
+async def translate(req: TranslateRequest, request: Request):
+    check_rate(request)
+    guard_sheet_size(req.sheet)
     job_id = await create_job(lambda jid: run_translate_job(jid, req.sheet, req.language))
     return {"status": "pending", "job_id": job_id}
 
@@ -283,7 +303,7 @@ async def job_status(job_id: str):
     if job.get("status") == "done":
         return {"status": "done", "result": job.get("result")}
     if job.get("status") == "error":
-        return {"status": "error", "error": job.get("error", "Failed")}
+        return {"status": "error", "error": "Something went wrong. Please try again."}
     return {"status": "pending"}
 
 class LocalizeRequest(BaseModel):
@@ -315,7 +335,9 @@ async def run_localize_job(job_id: str, base: Dict[str, Any], target: str):
         await db.jobs.update_one({"job_id": job_id}, {"$set": {"status": "error", "error": str(e)}})
 
 @api_router.post("/sheet/localize")
-async def localize(req: LocalizeRequest):
+async def localize(req: LocalizeRequest, request: Request):
+    if req.language not in LANGUAGE_NAMES:
+        raise HTTPException(status_code=400, detail="Unsupported language")
     if req.demo_slug:
         base = await db.sheets.find_one({"demo_slug": req.demo_slug, "language": "en"})
     elif req.id:
@@ -330,6 +352,7 @@ async def localize(req: LocalizeRequest):
     cache = await db.sheet_translations.find_one({"base_id": base["id"], "language": req.language})
     if cache:
         return {"status": "done", "result": {"doc": {**base, "sheet": cache["sheet"], "language": req.language}}}
+    check_rate(request)  # only meter when an actual LLM call is needed
     job_id = await create_job(lambda jid: run_localize_job(jid, base, req.language))
     return {"status": "pending", "job_id": job_id}
 
@@ -401,8 +424,10 @@ async def run_allergen_job(job_id: str, text: str, language: str):
         await db.jobs.update_one({"job_id": job_id}, {"$set": {"status": "error", "error": str(e)}})
 
 @api_router.post("/allergen/check")
-async def allergen_check(req: AllergenRequest):
-    job_id = await create_job(lambda jid: run_allergen_job(jid, req.text, req.language))
+async def allergen_check(req: AllergenRequest, request: Request):
+    check_rate(request)
+    text = (req.text or "")[:MAX_TEXT_CHARS]
+    job_id = await create_job(lambda jid: run_allergen_job(jid, text, req.language))
     return {"status": "pending", "job_id": job_id}
 
 # ---------------- Share (public read-only link with OG) ----------------
@@ -415,12 +440,16 @@ class ShareRequest(BaseModel):
     image: Optional[str] = None
 
 @api_router.post("/share")
-async def create_share(req: ShareRequest):
+async def create_share(req: ShareRequest, request: Request):
+    check_rate(request)
+    guard_sheet_size(req.sheet)
+    language = req.language if req.language in LANGUAGE_NAMES else "en"
+    image = req.image if (req.image and SAFE_FILENAME.match(req.image)) else None
     sid = str(uuid.uuid4())[:10]
     await db.shares.insert_one({
-        "id": sid, "sheet": req.sheet, "language": req.language,
+        "id": sid, "sheet": req.sheet, "language": language,
         "covers": req.covers, "service_type": req.service_type,
-        "target_food_cost": req.target_food_cost, "image": req.image,
+        "target_food_cost": req.target_food_cost, "image": image,
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
     return {"id": sid}
@@ -432,13 +461,21 @@ def og_image_url(image: Optional[str]) -> str:
     return f"{base}/api/img/og-cover.jpg"
 
 def render_share_html(doc: Dict[str, Any]) -> str:
-    s = doc["sheet"]
+    s = doc["sheet"] if isinstance(doc.get("sheet"), dict) else {}
     lang = doc.get("language", "en")
+    if lang not in LANGUAGE_NAMES:
+        lang = "en"
     rtl = lang in ("ar", "ur")
     e = html_escape.escape
-    og_img = og_image_url(doc.get("image"))
-    name = e(s.get("dish_name", "Technical Sheet"))
-    covers = doc.get("covers") or s.get("portions") or ""
+    img = doc.get("image")
+    if img and not SAFE_FILENAME.match(str(img)):
+        img = None
+    og_img = e(og_image_url(img))
+    name = e(str(s.get("dish_name", "Technical Sheet")))
+    try:
+        covers = int(doc.get("covers") or s.get("portions") or 0) or ""
+    except (TypeError, ValueError):
+        covers = ""
     service = e(str(doc.get("service_type") or s.get("service_type") or ""))
     desc = f"{e(str(s.get('category','')))} · {covers} covers · {service} · {e(str(s.get('total_time','')))} — Chef AI technical sheet"
     ing = "".join(
@@ -507,7 +544,7 @@ app.mount("/api/img", StaticFiles(directory=str(STATIC_DIR)), name="img")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
+    allow_credentials=False,
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],

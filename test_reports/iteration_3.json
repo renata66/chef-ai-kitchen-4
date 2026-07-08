@@ -1,0 +1,40 @@
+{
+  "summary": "Security-fix verification round: BACKEND 13/13 PASS on /app/backend/tests/test_security_fixes.py. Verified SEC-001 XSS fixes (all injected <script>alert(...) and onerror=alert payloads are HTML-escaped to &lt;script&gt;alert; escaped forms present in body; invalid language 'zz' falls back to lang=\"en\" in <html lang>; malicious image '\"><script>alert(2)</script>' is rejected by SAFE_FILENAME regex and og:image falls back to /api/img/og-cover.jpg). Verified SEC-002 rate limiting: /api/share returned HTTP 429 after ~30 requests as configured (RATE_LIMIT=30/RATE_WINDOW=3600). Verified payload cap: 60KB > sheet body returns 413 on both /api/share and /api/sheet/translate. Verified path traversal: /api/img/og-cover.jpg → 200; /api/img/../server.py and URL-encoded ..%2Fserver.py return 404/redirect and never leak Python source or EMERGENT_LLM_KEY. Verified generic job error surface (nonexistent job returns 404 with no traceback / no /app/ paths / no keys); failed-job constant 'Something went wrong. Please try again.' enforced in code path. REGRESSION: /api/meta OK, POST /api/sheet/generate with demo_slug ravioli-amarone returns cached instant done, POST /api/sheet/localize {ravioli-amarone, it} returns cached IT instantly. FRONTEND regression PASS: landing loads, 'Try the demo' opens Ravioli demo sheet which auto-renders content (dish name, ingredients, cost, mise en place, method), share button visible & tappable, no red screen. Only pre-existing benign React Native web warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\"' (already flagged in iteration_2, no regression).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "sheet.tsx / index.tsx", "issue": "Carry-over from iteration_2: 'shadow*' style props deprecated — migrate to boxShadow for RN 0.75+/Expo SDK 51+. Not a security regression."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_security_fixes.py",
+    "/app/test_reports/pytest/security_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py render_share_html() correctly uses html.escape on every user-controlled field (dish_name, ingredient name/qty/unit, allergens, method steps, HACCP, execution).",
+    "Image filename gated by SAFE_FILENAME regex r'^[A-Za-z0-9._-]+$' both on ingest (create_share) and on render — defense-in-depth ✔.",
+    "Language whitelisted via LANGUAGE_NAMES in both create_share (persisted value) and render_share_html (defensive re-check). Invalid inputs default to 'en'.",
+    "check_rate() applied to /sheet/generate (non-demo path), /sheet/translate, /sheet/localize (only when a real LLM call is needed — cached branches skip metering, which is correct), /allergen/check and /share. RATE_LIMIT=30/hour per IP ✔.",
+    "guard_sheet_size() applied on /share and /sheet/translate before enqueueing a job — cost-of-failure paid early ✔.",
+    "Job error endpoint returns constant 'Something went wrong. Please try again.' — no stack/detail leak ✔.",
+    "CORS allow_credentials=False with allow_origins='*' — safe combination ✔.",
+    "StaticFiles mount at /api/img on STATIC_DIR — Starlette's StaticFiles blocks path-traversal by default (confirmed by test).",
+    "MINOR (not a security bug): payload size guard runs AFTER Pydantic parses & materializes the JSON. A 10MB body would still be parsed once. FastAPI does not enforce a body cap by default. Consider a middleware Content-Length check or a MaxBodySizeMiddleware for very large hostile bodies. Not required by the audit."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_security_fixes.py — NEW: 13 focused security & regression tests (XSS escape, image sanitize, language whitelist, path traversal + URL-encoded variant, generic job errors, 413 payload cap on /share & /sheet/translate, 429 rate-limit on /share, plus meta/generate/localize regressions)."
+  ],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% (landing + demo open + auto-render + share button — all pass)"},
+  "seed_data_creation": "One share doc created via /api/share with XSS payload (id retained for the 3 SEC-001 assertions). Rate-limit test created ~30 tiny share docs; backend was restarted after tests to clear the in-memory _rate bucket.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Security fixes are solid across XSS/rate-limit/size-cap/path-traversal/generic-errors. Note: rate-limit state is IN-MEMORY (_rate dict in server.py) so it resets on backend restart — future testers should be aware. Run test_security_fixes.py LAST if combined with LLM-consuming tests (the rate-limit test consumes 30 slots on the tester's IP for 1h). test_chef_ai.py (iteration_2) remains the broader functional suite (30 tests).",
+  "rca_of_issue": "N/A — this iteration was a verification pass; no new issues found and no fixes required."
+}
