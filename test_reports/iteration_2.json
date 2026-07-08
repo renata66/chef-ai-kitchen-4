@@ -1,0 +1,50 @@
+{
+  "summary": "Focused round test complete. BACKEND 30/30 PASS (root, meta, all 6 cached demos, family recipes, duplicate, share OG with per-dish image, 4xx handling, static images including og-cover.jpg & amarone-tortelli.jpg + every dish image, localize IT/RO cached instant, localize live translate to DE for guancetta with cache-on-repeat, RULE 8 batch planning LIVE LLM verified — Risotto 200 covers banqueting returned 'brasiera' in equipment.fixed AND explicit batch plan in rules_applied). FRONTEND core flows PASS: (1) language selector on landing sets GLOBAL persistent language (LangContext); (2) opening ravioli & risotto demos AUTO-RENDERS SHEET CONTENT in current language with NO extra tap — verified IT (Ravioli all'Amarone / Riscala dal vivo / Ingredienti / Tocca un costo per modificarlo / full ingredient list Italian) and RO (DIFICULTATE / Făină 00 sac HoReCa / Gălbenușuri de ou); (3) IT/RO language pill visible; (4) translate-button on sheet opens language modal and re-localizes; (5) generator labels stay in chosen language across navigation (Fișă tehnică nouă / Preparat / Porții / La farfurie / Banchet / Catering extern / Generează fișa); (6) real photos: landing hero shows Scapin shopfront + Erminio (exterior.jpg) and story photo strip (cover/counter/erminio); sheet hero shows real dish photo (ravioli amarone, risotto amarone); (7) share-button POST /api/share succeeds and returns id; rescale-input value updates 4->8 on rescale-plus. ISSUES: Romanian and 8 other language dictionaries are MISSING many keys (story1/2/3, editHint, rescale, recipeBook, eventMode, unesco, and 20+ others) — they fall back to English. Only en/it/ar are complete. This means on RO landing the 3 story paragraphs and generator subtitle stay in English; on RO sheet the 'Live re-scale', 'Non-linear scaling', 'Tap a cost to edit', 'Finger food' labels stay English. Also sheet UI labels 'SOURCING', 'TOTAL TIME', 'FIRST' (category), 'Non-linear scaling' banner appear hardcoded (not routed through i18n) — stayed English in IT too.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "i18n coverage for RO/DE/FR/ES/PT/RU/PL/HI/UR/ZH/JA/KO",
+        "issue": "Romanian dictionary (i18n.ts line 139) is missing story1, story2, story3, unesco, editHint, rescale, recipeBook, eventMode, allergenChecker, tools, newCreations, search, duplicate, open, share, sharing, copyLink, linkCopied, noSaved, selectSheets, addToEvent, inEvent, shoppingList, equipmentChecklist, prepTimeline, totalEventCost, emptyEvent, buildEvent, eventCovers, allergenInput, checkAllergens, analyzing, crossContamination, allergenMatrix, disclaimer, detected, footer. Confirmed on landing (3 story paragraphs remain English under RO) and on sheet ('Live re-scale', 'Tap a cost to edit', 'Non-linear scaling' English). Same gap in de/fr/pt/ru/pl/hi/ur/zh/ja/ko. Only en, it, ar are complete.",
+        "affected_testIDs": ["language-option-ro","language-option-de","language-option-fr","language-option-es","language-option-pt","language-option-ru","language-option-pl","language-option-hi","language-option-ur","language-option-zh","language-option-ja","language-option-ko"]
+      },
+      {
+        "flow": "Sheet UI labels not i18n-routed",
+        "issue": "sheet.tsx renders 'SOURCING', 'TOTAL TIME', 'FIRST' (dish category label), and 'Non-linear scaling — verify these quantities:' as hardcoded English strings (still shown as English on both IT and RO). Add t() keys for sourcing, totalTime, categoryLabels (starter/first/main/dessert), and nonLinearWarn.",
+        "affected_testIDs": ["language-option-it","language-option-ro"]
+      }
+    ],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "sheet.tsx / index.tsx", "issue": "React Native web deprecation warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\".' — appears twice on landing load. Not blocking but should be migrated for React Native 0.75+/Expo SDK 51+."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_chef_ai.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Fill missing keys in i18n.ts for ro/de/fr/es/pt/ru/pl/hi/ur/zh/ja/ko: story1, story2, story3, unesco, editHint, rescale, recipeBook, eventMode, allergenChecker, tools, newCreations, search, duplicate, open, share, sharing, copyLink, linkCopied, noSaved, selectSheets, addToEvent, inEvent, shoppingList, equipmentChecklist, prepTimeline, totalEventCost, emptyEvent, buildEvent, eventCovers, allergenInput, checkAllergens, analyzing, crossContamination, allergenMatrix, disclaimer, detected, footer. Use the complete `it` and `ar` dictionaries as templates.",
+    "Route hardcoded strings 'SOURCING', 'TOTAL TIME', dish category badges ('FIRST'/'STARTER'/'MAIN'/'DESSERT') and 'Non-linear scaling — verify these quantities:' through t() in sheet.tsx.",
+    "Migrate deprecated shadow* style props to boxShadow in index.tsx / sheet.tsx to eliminate the RN web deprecation warning."
+  ],
+  "critical_code_review_comments": [
+    "server.py Rule 8 prompt correctly enforces batch planning and brasiera/tilting braising pan — LLM output honored the rule (verified Risotto 200 covers -> Brasiera/tilting braising pan + 3 batches noted in rules_applied).",
+    "Localize endpoint correctly returns instant done for pre-cached (it/ro), and pending+cache-on-repeat for live translations (de). Cache key {base_id, language} is correct.",
+    "Share endpoint honors per-dish image via ShareRequest.image → og:image points at /api/img/<dish>.jpg as expected.",
+    "MongoDB _id is properly excluded from all responses (verified across sheet, share, family, localize)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_chef_ai.py — expanded from 15 to 30 tests: added dish-image asserts, /api/img/og-cover.jpg + amarone-tortelli.jpg, localize IT/RO/EN/bad-request, share-with-per-dish-image, live LLM Rule 8 batch planning (Risotto 200 covers banqueting), live LLM DE localize with cache-on-repeat. Renamed baccala-vicentina -> baccala-mantecato."
+  ],
+  "success_rate": {"backend": "100% (30/30)", "frontend": "85% (all reviewed flows work; i18n gap in 12 languages)"},
+  "seed_data_creation": "None (used existing cached demos + one live LLM generation seed for guancetta-valpolicella:de and risotto-200:banqueting).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All backend flows for this focused round pass 100%. The two reported bugs from iteration_1 (landing hero title not translated, story keys missing, no global RTL dir) are FIXED for it/ar. But the fix was incomplete — only en/it/ar dictionaries got the full key set; ro (and de/fr/es/pt/ru/pl/hi/ur/zh/ja/ko) still miss story1/2/3 and 20+ sheet-UI keys, so those languages fall back to English on landing stories and on sheet UI chrome (labels/buttons/warnings). Sheet still has a few hardcoded English strings ('SOURCING', 'TOTAL TIME', category badge, non-linear-warning header) that need t() routing. The demo sheet content (dish name, ingredients, method) is correctly translated by the LLM localize pipeline for all languages including RO.",
+  "rca_of_issue": "i18n gap RCA: /app/frontend/src/i18n.ts uses per-language Dict literals. The `it` and `ar` dicts are the only complete ones; the other 12 languages were extended in iteration_1 with heroTitle+tagline+basic generator keys but never received the full set of sheet/tools/story keys added later. Fallback logic in the t() helper returns the English string for missing keys, so users see mixed-language pages. Fix: copy the key names present in `it` and provide translations (or at minimum copies of English so QA can flag them) for all 12 remaining dicts. Sheet-UI hardcoded strings RCA: sheet.tsx renders <Text>SOURCING</Text>, <Text>TOTAL TIME</Text>, `${s.category}` uppercase and the 'Non-linear scaling — verify these quantities:' banner directly, bypassing t(). Fix: replace with t('sourcing'), t('totalTime'), t(`cat_${category}`), t('nonLinearWarn')."
+}

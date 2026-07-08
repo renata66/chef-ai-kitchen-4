@@ -1,5 +1,6 @@
 from fastapi import FastAPI, APIRouter, Request, HTTPException
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 import html as html_escape
@@ -25,6 +26,8 @@ client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
 EMERGENT_LLM_KEY = os.environ['EMERGENT_LLM_KEY']
+PUBLIC_URL = os.environ.get('PUBLIC_URL', '')
+STATIC_DIR = ROOT_DIR / 'static'
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
@@ -48,13 +51,15 @@ LANGUAGE_NAMES = {
 }
 
 DEMO_RECIPES = [
-    {"slug": "ravioli-amarone", "dish": "Ravioli all'Amarone (pasta kneaded with Amarone della Valpolicella wine), signature dish", "category_hint": "first"},
-    {"slug": "bigoli-ragu", "dish": "Bigoli al ragù (thick Veronese fresh pasta with slow-cooked meat ragù)", "category_hint": "first"},
-    {"slug": "guancetta-valpolicella", "dish": "Guancetta al Valpolicella (beef cheek braised in Valpolicella wine)", "category_hint": "main"},
-    {"slug": "baccala-vicentina", "dish": "Baccalà alla vicentina (stockfish stewed with milk, onions and anchovies)", "category_hint": "main"},
-    {"slug": "risotto-amarone", "dish": "Risotto all'Amarone (risotto cooked with Amarone della Valpolicella)", "category_hint": "first"},
-    {"slug": "tiramisu-coppetta", "dish": "Tiramisù in coppetta (classic tiramisù served in a cup)", "category_hint": "dessert"},
+    {"slug": "ravioli-amarone", "image": "amarone-tortelli.jpg", "dish": "Ravioli all'Amarone (pasta kneaded with Amarone della Valpolicella wine), signature dish", "category_hint": "first"},
+    {"slug": "bigoli-ragu", "image": "duck-ragout-bigoli.jpg", "dish": "Bigoli al ragù d'anatra (thick Veronese fresh pasta with slow-cooked duck ragù, the traditional Venetian version)", "category_hint": "first"},
+    {"slug": "guancetta-valpolicella", "image": "drunken-cheek.jpg", "dish": "Guancetta al Valpolicella (beef cheek braised in Valpolicella wine)", "category_hint": "main"},
+    {"slug": "baccala-mantecato", "image": "bacalenta.jpg", "dish": "Baccalà mantecato (creamed salt cod whipped with oil until smooth, served with grilled polenta)", "category_hint": "starter"},
+    {"slug": "risotto-amarone", "image": "amarone-risotto.jpg", "dish": "Risotto all'Amarone (risotto cooked with Amarone della Valpolicella)", "category_hint": "first"},
+    {"slug": "tiramisu-coppetta", "image": "tiramisu.jpg", "dish": "Tiramisù in coppetta (classic tiramisù served in a cup)", "category_hint": "dessert"},
 ]
+
+DEMO_IMAGE_BY_SLUG = {r["slug"]: r["image"] for r in DEMO_RECIPES}
 
 # ---------------- Models ----------------
 class GenerateRequest(BaseModel):
@@ -134,6 +139,7 @@ ENFORCE these professional rules and record each one you apply in "rules_applied
 5. BUFFET HOLDING LIMITS: max 4h hot (>60°C), max 2h cold. Reflect in execution.buffet and haccp.
 6. OFF-SITE CATERING: only transportable equipment in equipment.mobile (induction plates, chafing dishes, portable immersion circulator, insulated boxes).
 7. PRACTICAL INGREDIENT FORMATS: this is for real professional working kitchens, not fine-dining brigades with unlimited prep time. Specify every ingredient in a ready-to-use professional format — frozen, HoReCa/wholesale packaged format, or "quarta gamma" (pre-cleaned, pre-cut, ready-to-cook fresh produce). Example: risi e bisi uses FROZEN peas, never fresh peas to shell. Use raw-from-scratch prep (shelling, podding, cleaning whole fish, etc.) ONLY if the user explicitly asks; if so, add the extra labour time to total_time and note it. Reflect the format in each ingredient name (e.g. "Peas, frozen", "Cod fillet, cleaned/portioned", "Soffritto base, quarta gamma") and record this in rules_applied.
+8. EQUIPMENT SCALES WITH COVERS (BATCH PLANNING): every piece of cooking equipment has a realistic per-batch capacity (a rondeau holds ~2 kg of rice; a tilting braising pan / brasiera holds 5-7 kg of rice per batch). When the scaled quantities EXCEED the capacity of the suggested equipment, you MUST (a) switch equipment.fixed to the appropriate high-volume professional equipment (brasiera/tilting braising pan, pasta cooker, combi oven with GN pans, etc.) and (b) express the method in BATCHES: state the number of batches, quantity per batch, staggered timing, and HACCP-compliant holding of finished batches (temperature + max hold). Example: risotto for 200 covers = ~18 kg rice → a brasiera working in 3 batches of ~6 kg, NEVER a rondeau. Record this in rules_applied.
 
 Scale all ingredient quantities to the requested number of covers. Be precise, realistic and credible to professional chefs."""
 
@@ -280,6 +286,53 @@ async def job_status(job_id: str):
         return {"status": "error", "error": job.get("error", "Failed")}
     return {"status": "pending"}
 
+class LocalizeRequest(BaseModel):
+    id: Optional[str] = None
+    demo_slug: Optional[str] = None
+    language: str = "en"
+
+async def run_localize_job(job_id: str, base: Dict[str, Any], target: str):
+    try:
+        lang_name = LANGUAGE_NAMES.get(target, "English")
+        system = (
+            f"You are a professional culinary translator. Translate ALL human-readable string values of the given "
+            f"technical-sheet JSON into {lang_name}. Keep the EXACT same JSON structure and keys. Keep numbers, units "
+            f"(g, kg, ml, °C), € and enum-like fields (category, service_type) intact. Return ONLY the JSON."
+        )
+        chat = LlmChat(api_key=EMERGENT_LLM_KEY, session_id=f"loc-{uuid.uuid4()}", system_message=system) \
+            .with_model("anthropic", "claude-sonnet-4-6").with_params(max_tokens=8000)
+        resp = await chat.send_message(UserMessage(text=json.dumps(base["sheet"], ensure_ascii=False)))
+        translated = parse_json(resp)
+        await db.sheet_translations.update_one(
+            {"base_id": base["id"], "language": target},
+            {"$set": {"sheet": translated, "created_at": datetime.now(timezone.utc).isoformat()}},
+            upsert=True,
+        )
+        doc = {**base, "sheet": translated, "language": target}
+        await db.jobs.update_one({"job_id": job_id}, {"$set": {"status": "done", "result": {"doc": doc}}})
+    except Exception as e:
+        logger.exception("Localize job failed")
+        await db.jobs.update_one({"job_id": job_id}, {"$set": {"status": "error", "error": str(e)}})
+
+@api_router.post("/sheet/localize")
+async def localize(req: LocalizeRequest):
+    if req.demo_slug:
+        base = await db.sheets.find_one({"demo_slug": req.demo_slug, "language": "en"})
+    elif req.id:
+        base = await db.sheets.find_one({"id": req.id})
+    else:
+        raise HTTPException(status_code=400, detail="id or demo_slug required")
+    if not base:
+        raise HTTPException(status_code=404, detail="Sheet not found")
+    base.pop("_id", None)
+    if base.get("language") == req.language:
+        return {"status": "done", "result": {"doc": base}}
+    cache = await db.sheet_translations.find_one({"base_id": base["id"], "language": req.language})
+    if cache:
+        return {"status": "done", "result": {"doc": {**base, "sheet": cache["sheet"], "language": req.language}}}
+    job_id = await create_job(lambda jid: run_localize_job(jid, base, req.language))
+    return {"status": "pending", "job_id": job_id}
+
 @api_router.get("/sheet/{sheet_id}")
 async def get_sheet(sheet_id: str):
     doc = await db.sheets.find_one({"id": sheet_id})
@@ -359,6 +412,7 @@ class ShareRequest(BaseModel):
     covers: Optional[int] = None
     service_type: Optional[str] = None
     target_food_cost: Optional[int] = None
+    image: Optional[str] = None
 
 @api_router.post("/share")
 async def create_share(req: ShareRequest):
@@ -366,18 +420,23 @@ async def create_share(req: ShareRequest):
     await db.shares.insert_one({
         "id": sid, "sheet": req.sheet, "language": req.language,
         "covers": req.covers, "service_type": req.service_type,
-        "target_food_cost": req.target_food_cost,
+        "target_food_cost": req.target_food_cost, "image": req.image,
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
     return {"id": sid}
 
-DISH_OG_IMAGE = "https://images.unsplash.com/photo-1514516870926-20598973e480?crop=entropy&cs=srgb&fm=jpg&q=85&w=1200"
+def og_image_url(image: Optional[str]) -> str:
+    base = PUBLIC_URL.rstrip("/")
+    if image:
+        return f"{base}/api/img/{image}"
+    return f"{base}/api/img/og-cover.jpg"
 
 def render_share_html(doc: Dict[str, Any]) -> str:
     s = doc["sheet"]
     lang = doc.get("language", "en")
     rtl = lang in ("ar", "ur")
     e = html_escape.escape
+    og_img = og_image_url(doc.get("image"))
     name = e(s.get("dish_name", "Technical Sheet"))
     covers = doc.get("covers") or s.get("portions") or ""
     service = e(str(doc.get("service_type") or s.get("service_type") or ""))
@@ -401,12 +460,12 @@ def render_share_html(doc: Dict[str, Any]) -> str:
 <meta property="og:type" content="article"/>
 <meta property="og:title" content="{name} — Chef AI"/>
 <meta property="og:description" content="{desc}"/>
-<meta property="og:image" content="{DISH_OG_IMAGE}"/>
+<meta property="og:image" content="{og_img}"/>
 <meta property="og:site_name" content="Chef AI"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="{name} — Chef AI"/>
 <meta name="twitter:description" content="{desc}"/>
-<meta name="twitter:image" content="{DISH_OG_IMAGE}"/>
+<meta name="twitter:image" content="{og_img}"/>
 <style>
 body{{font-family:Georgia,'Times New Roman',serif;color:#2C2A28;background:#FBF9F6;margin:0;padding:24px;line-height:1.5;{'direction:rtl;text-align:right;' if rtl else ''}}}
 .wrap{{max-width:720px;margin:0 auto;background:#fff;border:1px solid #E0D7CD;border-radius:14px;padding:28px}}
@@ -443,6 +502,8 @@ async def get_share(share_id: str):
     return HTMLResponse(render_share_html(doc))
 
 app.include_router(api_router)
+
+app.mount("/api/img", StaticFiles(directory=str(STATIC_DIR)), name="img")
 
 app.add_middleware(
     CORSMiddleware,

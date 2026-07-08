@@ -110,7 +110,13 @@ export async function checkAllergens(text: string, language: string): Promise<{ 
   return r.status === "done" ? r.result : await pollJob(r.job_id);
 }
 
-export async function createShare(payload: { sheet: Sheet; language: string; covers: number; service_type: string; target_food_cost: number }): Promise<string> {
+export async function localizeSheet(a: { id?: string; demo_slug?: string; language: string }): Promise<SheetDoc> {
+  const r = await post("/sheet/localize", a);
+  const result = r.status === "done" ? r.result : await pollJob(r.job_id);
+  return result.doc;
+}
+
+export async function createShare(payload: { sheet: Sheet; language: string; covers: number; service_type: string; target_food_cost: number; image?: string }): Promise<string> {
   const r = await post("/share", payload);
   return `${BASE}/api/share/${r.id}`;
 }

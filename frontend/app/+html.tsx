@@ -18,10 +18,10 @@ export default function Root({ children }: PropsWithChildren) {
         <meta property="og:site_name" content="Chef AI" />
         <meta property="og:title" content="Chef AI — Professional Kitchen Assistant" />
         <meta property="og:description" content="Family recipes as professional technical sheets, in 15 languages. Verona, since 1935." />
-        <meta property="og:image" content="https://images.unsplash.com/photo-1762033740723-7f826bafb5b6?crop=entropy&cs=srgb&fm=jpg&q=85&w=1200" />
+        <meta property="og:image" content={`${process.env.EXPO_PUBLIC_BACKEND_URL}/api/img/og-cover.jpg`} />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="Chef AI — Professional Kitchen Assistant" />
-        <meta name="twitter:image" content="https://images.unsplash.com/photo-1762033740723-7f826bafb5b6?crop=entropy&cs=srgb&fm=jpg&q=85&w=1200" />
+        <meta name="twitter:image" content={`${process.env.EXPO_PUBLIC_BACKEND_URL}/api/img/og-cover.jpg`} />
         {/*
           Disable body scrolling on web to make ScrollView components work correctly.
           If you want to enable scrolling, remove `ScrollViewStyleReset` and

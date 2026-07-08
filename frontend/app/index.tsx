@@ -10,8 +10,13 @@ import { colors, spacing, radius, font, display, body, shadow } from "@/src/them
 import { useLang } from "@/src/LangContext";
 import LanguagePicker from "@/src/components/LanguagePicker";
 import { getMeta } from "@/src/api";
+import { BRAND } from "@/src/dishImages";
 
-const HERO = "https://images.unsplash.com/photo-1762033740723-7f826bafb5b6?crop=entropy&cs=srgb&fm=jpg&q=85&w=1080";
+const STORY_STRIP = [
+  { img: BRAND.exterior, cap: "La bottega, Verona" },
+  { img: BRAND.counter, cap: "Il banco" },
+  { img: BRAND.erminio, cap: "1935" },
+];
 
 export default function Landing() {
   const { t, rtl } = useLang();
@@ -32,7 +37,7 @@ export default function Landing() {
     <View style={styles.container}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 100 }} showsVerticalScrollIndicator={false}>
         <View style={styles.hero}>
-          <Image source={{ uri: HERO }} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
+          <Image source={BRAND.cover} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
           <LinearGradient colors={["rgba(44,42,40,0.15)", "rgba(44,42,40,0.55)", "rgba(44,42,40,0.92)"]} style={StyleSheet.absoluteFill} />
           <View style={[styles.heroTop, { paddingTop: insets.top + spacing.sm }]}>
             <View style={styles.brandRow}>
@@ -52,6 +57,15 @@ export default function Landing() {
           <Text style={[styles.story, rtl && styles.rtlText]}>{t("story1")}</Text>
           <Text style={[styles.story, rtl && styles.rtlText]}>{t("story2")}</Text>
           <Text style={[styles.story, rtl && styles.rtlText]}>{t("story3")}</Text>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stripRow}>
+            {STORY_STRIP.map((s, i) => (
+              <View key={i} style={styles.stripCard}>
+                <Image source={s.img} style={styles.stripImg} contentFit="cover" transition={200} />
+                <Text style={styles.stripCap}>{s.cap}</Text>
+              </View>
+            ))}
+          </ScrollView>
 
           <View style={styles.unescoCard} testID="unesco-card">
             <View style={styles.unescoBadge}>
@@ -144,6 +158,10 @@ const styles = StyleSheet.create({
   toolText: { fontFamily: body, fontSize: font.sm, fontWeight: "700", color: colors.onSurface, textAlign: "center" },
   footer: { fontFamily: body, fontSize: font.sm, color: colors.muted, textAlign: "center", lineHeight: 20, marginTop: spacing.xl, marginBottom: spacing.md },
   rtlText: { textAlign: "right", writingDirection: "rtl" },
+  stripRow: { gap: spacing.sm, paddingVertical: spacing.xs },
+  stripCard: { width: 150 },
+  stripImg: { width: 150, height: 100, borderRadius: radius.md, backgroundColor: colors.surfaceTertiary },
+  stripCap: { fontFamily: body, fontSize: 11, color: colors.muted, marginTop: 6, fontWeight: "600" },
   ctaBar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   ctaPrimary: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.brand, height: 54, borderRadius: radius.md },
   ctaPrimaryText: { fontFamily: body, fontSize: font.lg, fontWeight: "800", color: colors.onBrand },

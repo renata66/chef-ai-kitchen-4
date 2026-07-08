@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -11,11 +11,11 @@ import * as Sharing from "expo-sharing";
 import { colors, spacing, radius, font, display, body, shadow } from "@/src/theme";
 import { useLang } from "@/src/LangContext";
 import { LANGS } from "@/src/i18n";
-import { generateSheet, getSheet, translateSheet, createShare, Sheet } from "@/src/api";
+import { localizeSheet, createShare, Sheet } from "@/src/api";
 import { saveMyRecipe } from "@/src/myrecipes";
+import { DISH_IMAGES, BRAND, DISH_IMAGE_FILE } from "@/src/dishImages";
 import CoversInput from "@/src/components/CoversInput";
 
-const DISH_IMG = "https://images.unsplash.com/photo-1514516870926-20598973e480?crop=entropy&cs=srgb&fm=jpg&q=85&w=1080";
 const BUFFET_FACTOR = 0.675;
 
 const round = (n: number) => (n >= 100 ? Math.round(n) : Math.round(n * 10) / 10);
@@ -48,7 +48,7 @@ function Dots({ n, max }: { n: number; max: number }) {
 }
 
 export default function SheetView() {
-  const { t, rtl } = useLang();
+  const { t, rtl, lang: appLang, setLang } = useLang();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string; demo?: string }>();
@@ -67,30 +67,42 @@ export default function SheetView() {
   const [service, setService] = useState("plated");
   const [overrides, setOverrides] = useState<Record<number, number>>({});
 
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const doc = params.demo
-          ? await generateSheet({ dish: "", covers: 4, service_type: "plated", context: "restaurant", target_food_cost: 30, allergens_to_avoid: [], language: "en", demo_slug: params.demo })
-          : await getSheet(params.id as string);
-        setSheet(doc.sheet);
-        setBasePortions(doc.sheet.portions || 4);
+  const loadedKey = useRef<string>("");
+
+  const loadLang = async (targetLang: string, isSwitch: boolean) => {
+    if (isSwitch) setTranslating(true); else setLoading(true);
+    setError("");
+    try {
+      const doc = await localizeSheet(
+        params.demo ? { demo_slug: params.demo, language: targetLang } : { id: params.id as string, language: targetLang },
+      );
+      setSheet(doc.sheet);
+      setBasePortions(doc.sheet.portions || 4);
+      if (!isSwitch) {
         setCovers(doc.sheet.portions || 4);
         setService(doc.sheet.service_type || "plated");
-        setTargetCost(doc.params?.target_food_cost || 30);
-        setContentLang(doc.language || "en");
-        if (!params.demo && params.id) {
-          saveMyRecipe({ id: params.id as string, name: doc.sheet.dish_name, category: doc.sheet.category, lang: doc.language || "en", ts: Date.now() });
-        }
-      } catch (e: any) {
-        setError(e.message || "Failed to load");
-      } finally {
-        setLoading(false);
+        setOverrides({});
       }
-    })();
-  }, [params.id, params.demo]);
+      setTargetCost(doc.params?.target_food_cost || 30);
+      setContentLang(doc.language || targetLang);
+      if (!params.demo && doc.id) {
+        saveMyRecipe({ id: doc.id, name: doc.sheet.dish_name, category: doc.sheet.category, lang: doc.language, ts: Date.now() });
+      }
+    } catch (e: any) {
+      setError(e.message || "Failed to load");
+    } finally {
+      setLoading(false);
+      setTranslating(false);
+    }
+  };
+
+  useEffect(() => {
+    const key = (params.demo as string) || (params.id as string) || "";
+    const fresh = key !== loadedKey.current;
+    loadedKey.current = key;
+    loadLang(appLang, !fresh && !!sheet);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.id, params.demo, appLang]);
 
   const factor = useMemo(() => {
     const svc = service === "buffet" ? BUFFET_FACTOR : 1;
@@ -111,20 +123,11 @@ export default function SheetView() {
 
   const nonLinear = useMemo(() => (sheet ? sheet.ingredients.filter((i) => i.non_linear) : []), [sheet]);
 
-  const onTranslate = async (code: string) => {
-    if (!sheet || code === contentLang) { setLangOpen(false); return; }
+  const onTranslate = (code: string) => {
     setLangOpen(false);
-    setTranslating(true);
+    if (code === appLang) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    try {
-      const res = await translateSheet(sheet, code);
-      setSheet(res.sheet);
-      setContentLang(code);
-    } catch (e: any) {
-      setError(e.message || "Translation failed");
-    } finally {
-      setTranslating(false);
-    }
+    setLang(code); // global — triggers the effect to re-localize this sheet
   };
 
   const onPrint = async () => {
@@ -146,7 +149,8 @@ export default function SheetView() {
     setSharing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
-      const url = await createShare({ sheet: buildResolved(), language: contentLang, covers, service_type: service, target_food_cost: targetCost });
+      const image = params.demo ? DISH_IMAGE_FILE[params.demo as string] : undefined;
+      const url = await createShare({ sheet: buildResolved(), language: contentLang, covers, service_type: service, target_food_cost: targetCost, image });
       if (Platform.OS === "web") {
         try { await (navigator as any).clipboard?.writeText(url); } catch {}
         (window as any).open?.(url, "_blank");
@@ -182,7 +186,8 @@ export default function SheetView() {
   }
 
   const alignText = rtl ? { textAlign: "right" as const, writingDirection: "rtl" as const } : {};
-  const currentLangLabel = LANGS.find((l) => l.code === contentLang)?.code.toUpperCase() || "EN";
+  const currentLangLabel = LANGS.find((l) => l.code === appLang)?.code.toUpperCase() || "EN";
+  const heroImg = params.demo && DISH_IMAGES[params.demo as string] ? DISH_IMAGES[params.demo as string] : BRAND.exterior;
 
   return (
     <View style={styles.container}>
@@ -209,7 +214,7 @@ export default function SheetView() {
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing["2xl"] }} showsVerticalScrollIndicator={false}>
         {/* Hero */}
         <View style={styles.hero}>
-          <Image source={{ uri: DISH_IMG }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+          <Image source={heroImg} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
           <LinearGradient colors={["rgba(44,42,40,0.1)", "rgba(44,42,40,0.85)"]} style={StyleSheet.absoluteFill} />
           <View style={styles.heroText}>
             <Text style={styles.category}>{sheet.category?.toUpperCase()}</Text>
@@ -427,9 +432,9 @@ export default function SheetView() {
             <Text style={styles.langTitle}>{t("translate")}</Text>
             <ScrollView style={{ maxHeight: 380 }}>
               {LANGS.map((l) => (
-                <Pressable key={l.code} testID={`content-lang-${l.code}`} style={[styles.langRow, l.code === contentLang && styles.langRowActive]} onPress={() => onTranslate(l.code)}>
-                  <Text style={[styles.langRowText, l.code === contentLang && { fontWeight: "700", color: colors.brand }]}>{l.label}</Text>
-                  {l.code === contentLang && <Feather name="check" size={18} color={colors.brand} />}
+                <Pressable key={l.code} testID={`content-lang-${l.code}`} style={[styles.langRow, l.code === appLang && styles.langRowActive]} onPress={() => onTranslate(l.code)}>
+                  <Text style={[styles.langRowText, l.code === appLang && { fontWeight: "700", color: colors.brand }]}>{l.label}</Text>
+                  {l.code === appLang && <Feather name="check" size={18} color={colors.brand} />}
                 </Pressable>
               ))}
             </ScrollView>
