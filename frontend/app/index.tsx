@@ -14,7 +14,7 @@ import { getMeta } from "@/src/api";
 const HERO = "https://images.unsplash.com/photo-1762033740723-7f826bafb5b6?crop=entropy&cs=srgb&fm=jpg&q=85&w=1080";
 
 export default function Landing() {
-  const { t } = useLang();
+  const { t, rtl } = useLang();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [demos, setDemos] = useState<{ slug: string; dish: string }[]>([]);
@@ -41,24 +41,24 @@ export default function Landing() {
             </View>
             <LanguagePicker dark />
           </View>
-          <View style={styles.heroContent}>
+          <View style={[styles.heroContent, rtl && { alignItems: "flex-end" }]}>
             <Text style={styles.heroKicker}>VERONA · 1935</Text>
-            <Text style={styles.heroTitle}>The recipe,{"\n"}made professional.</Text>
-            <Text style={styles.tagline}>{t("tagline")}</Text>
+            <Text style={[styles.heroTitle, rtl && styles.rtlText]}>{t("heroTitle")}</Text>
+            <Text style={[styles.tagline, rtl && styles.rtlText]}>{t("tagline")}</Text>
           </View>
         </View>
 
         <View style={styles.body}>
-          <Text style={styles.story}>{t("story1")}</Text>
-          <Text style={styles.story}>{t("story2")}</Text>
-          <Text style={styles.story}>{t("story3")}</Text>
+          <Text style={[styles.story, rtl && styles.rtlText]}>{t("story1")}</Text>
+          <Text style={[styles.story, rtl && styles.rtlText]}>{t("story2")}</Text>
+          <Text style={[styles.story, rtl && styles.rtlText]}>{t("story3")}</Text>
 
           <View style={styles.unescoCard} testID="unesco-card">
             <View style={styles.unescoBadge}>
               <Feather name="globe" size={14} color={colors.onBrandSecondary} />
               <Text style={styles.unescoBadgeText}>UNESCO 2025</Text>
             </View>
-            <Text style={styles.unescoText}>{t("unesco")}</Text>
+            <Text style={[styles.unescoText, rtl && styles.rtlText]}>{t("unesco")}</Text>
           </View>
 
           <Text style={styles.sectionTitle}>{t("demoRecipes")}</Text>
@@ -143,6 +143,7 @@ const styles = StyleSheet.create({
   toolCard: { flex: 1, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingVertical: spacing.lg, paddingHorizontal: spacing.sm, alignItems: "center", gap: spacing.sm, ...shadow },
   toolText: { fontFamily: body, fontSize: font.sm, fontWeight: "700", color: colors.onSurface, textAlign: "center" },
   footer: { fontFamily: body, fontSize: font.sm, color: colors.muted, textAlign: "center", lineHeight: 20, marginTop: spacing.xl, marginBottom: spacing.md },
+  rtlText: { textAlign: "right", writingDirection: "rtl" },
   ctaBar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   ctaPrimary: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.brand, height: 54, borderRadius: radius.md },
   ctaPrimaryText: { fontFamily: body, fontSize: font.lg, fontWeight: "800", color: colors.onBrand },

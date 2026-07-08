@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { Platform } from "react-native";
 import * as Localization from "expo-localization";
 import { storage } from "@/src/utils/storage";
 import { LANGS, makeT, isRTL } from "@/src/i18n";
@@ -35,6 +36,13 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     setLangState(l);
     storage.setItem("lang", l);
   };
+
+  useEffect(() => {
+    if (Platform.OS === "web" && typeof document !== "undefined") {
+      document.documentElement.dir = isRTL(lang) ? "rtl" : "ltr";
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
 
   return (
     <LanguageContext.Provider value={{ lang, setLang, t: makeT(lang), rtl: isRTL(lang) }}>
