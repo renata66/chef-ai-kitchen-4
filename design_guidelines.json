@@ -1,0 +1,147 @@
+{
+  "app_name": "Chef AI",
+  "personality": "3 Editorial structure with 1 iOS-Native Clean utility",
+  "personality_one_liner": "A warm, heritage-rich Italian bottega aesthetic that functions as a highly credible, data-dense professional tool for working chefs.",
+  "color": {
+    "surface": "#FBF9F6",
+    "onSurface": "#2C2A28",
+    "surfaceSecondary": "#FFFFFF",
+    "onSurfaceSecondary": "#2C2A28",
+    "surfaceTertiary": "#F0EBE1",
+    "onSurfaceTertiary": "#4A4744",
+    "surfaceInverse": "#2C2A28",
+    "onSurfaceInverse": "#FBF9F6",
+    "brand": "#A64B2A",
+    "brandPrimary": "#A64B2A",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#606F49",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "#E8DCCB",
+    "onBrandTertiary": "#6B3B22",
+    "success": "#4A7C59",
+    "onSuccess": "#FFFFFF",
+    "warning": "#D48B31",
+    "onWarning": "#FFFFFF",
+    "error": "#B83A2E",
+    "onError": "#FFFFFF",
+    "info": "#606F49",
+    "onInfo": "#FFFFFF",
+    "border": "#E0D7CD",
+    "borderStrong": "#BFAFA1",
+    "divider": "#EFEAE3"
+  },
+  "typography": {
+    "displayFontFamily": "Playfair Display",
+    "textFontFamily": "DM Sans",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous vertical rhythm for editorial sections, tighter structured spacing (sm/md) for data tables to ensure glanceability without horizontal scrolling.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 10,
+    "lg": 16,
+    "pill": 999
+  },
+  "shadow_tier": 1,
+  "navigation": "stack_only",
+  "icon_set": "Feather",
+  "glassmorphism": {
+    "enabled": true,
+    "do's": [
+      "Use for sticky headers over the scrollable recipe sheet.",
+      "Use for the language selector dropdown/modal background.",
+      "Use for floating action buttons (Print/PDF) over content."
+    ],
+    "dont's": [
+      "Never use on data table rows or ingredient lists.",
+      "Never use over body text; ensure text contrast is high."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Landing",
+      "purpose": "A warm, editorial introduction to the 1935 Verona bottega heritage, hooking chefs with the UNESCO heritage concept and leading directly to the generator.",
+      "states": {
+        "loading": "Centered elegant spinner with 'Preparing the kitchen...'",
+        "empty": "N/A",
+        "error": "Failed to load story content, retry button."
+      },
+      "layout": "Hero image at the top with a vertical gradient scrim (transparent to 80% surfaceInverse). Playfair Display large title, 3 short lines of story text, UNESCO badge. Primary sticky CTA 'Try the Demo' pinned to the bottom thumb zone."
+    },
+    {
+      "name": "Generator",
+      "purpose": "Input parameters for the new recipe using clear, tactile, and easily tappable mobile form controls.",
+      "states": {
+        "loading": "Pulsing skeleton of form fields.",
+        "empty": "Ready for input.",
+        "error": "Highlight missing parameters in red (error token)."
+      },
+      "layout": "Scrollable form with segmented controls for Service Type (Plated, Buffet, Finger Food) and Context. Use standard text inputs for Dish Name. Sliders or numeric keypad inputs for Target Food Cost %. Allergen exclusion uses a wrap grid of selectable chips (brandTertiary to active brandPrimary)."
+    },
+    {
+      "name": "Sheet View",
+      "purpose": "The core professional tool: a data-dense, highly readable technical sheet with live scaling, editable costs, and progressive disclosure for heavy information.",
+      "states": {
+        "loading": "Skeleton loader matching the table structure.",
+        "empty": "No recipe generated yet.",
+        "error": "Failed to generate recipe, show 'Retry' button."
+      },
+      "layout": "Sticky header with Dish Name, Language Selector (globe icon), and Print/PDF FAB. Hero dish image below header. 'Difficulty/Time/Portions' shown as horizontal scrolling stat cards. 'Ingredients Table' uses a relaxed row density (card-based layout on mobile) with 3 columns (Ingredient, Qty, Cost). Use 'Progressive Disclosure' (accordions) for HACCP block and Equipment list to prevent endless vertical scrolling. Numbered method steps use large, bold indices. Support RTL layout mirroring when Arabic/Urdu is selected."
+    }
+  ],
+  "images": {
+    "landing_hero": {
+      "url": "https://images.unsplash.com/photo-1762033740723-7f826bafb5b6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzV8MHwxfHNlYXJjaHwyfHxWZXJvbmElMjBJdGFseSUyMHJlc3RhdXJhbnQlMjBoZXJpdGFnZXxlbnwwfHx8fDE3ODM1MDk0NTR8MA&ixlib=rb-4.1.0&q=85",
+      "alt": "Heritage yellow building corner in Verona, Italy, representing the 1935 bottega roots."
+    },
+    "dish_placeholder": {
+      "url": "https://images.unsplash.com/photo-1514516870926-20598973e480?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzOTB8MHwxfHNlYXJjaHwzfHxJdGFsaWFuJTIwY3Vpc2luZSUyMGluZ3JlZGllbnRzJTIwcGFzdGElMjB0b21hdG98ZW58MHx8fHwxNzgzNTA5NDU1fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Fresh Italian ingredients with pasta and tomatoes."
+    },
+    "bottega_story_bg": {
+      "url": "https://images.unsplash.com/photo-1577219491135-ce391730fb2c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzOTB8MHwxfHNlYXJjaHwyfHxwcm9mZXNzaW9uYWwlMjBjaGVmJTIwY29va2luZyUyMHBsYXRpbmd8ZW58MHx8fHwxNzgzNTA5NDU1fDA&ixlib=rb-4.1.0&q=85",
+      "alt": "Professional chef cooking and plating a dish."
+    }
+  },
+  "instructions_to_main_agent": [
+    "Follow the '3 Editorial structure with 1 iOS-Native Clean utility' personality. Use Playfair Display for heritage-rich headings (like the bottega story and dish titles) and DM Sans for all tabular data, ingredients, and method steps to ensure high legibility.",
+    "Implement RTL (Right-to-Left) layout mirroring capabilities. When Arabic or Urdu is selected from the language selector, flex directions and text alignments must flip correctly.",
+    "Ingredients Table: Avoid dense horizontal scrolling grids. Use a mobile-optimized card-based table layout or a clean 3-column list (Ingredient | Qty | Cost) with adjustable or relaxed row density. Left column (Ingredient) should be prominent.",
+    "Progressive Disclosure: The Technical Sheet is extremely data-heavy. Use accordions (collapsible sections) for 'HACCP Procedures' and 'Equipment List' so the chef can focus on the method steps during service.",
+    "Gradient Scrims: Ensure any text placed over the `landing_hero` or `dish_placeholder` images utilizes a vertical gradient scrim from transparent to 80% surfaceInverse, allowing WCAG AAA contrast for titles.",
+    "Color Constraints: Do NOT use any blues, indigos, or purples. Stick strictly to the warm parchment, terracotta (brand), and olive/sage (brandSecondary) palette."
+  ],
+  "haptics": {
+    "button_press": "impactLight",
+    "accordion_toggle": "selection",
+    "language_switch": "impactMedium",
+    "print_pdf": "notificationSuccess"
+  }
+}
