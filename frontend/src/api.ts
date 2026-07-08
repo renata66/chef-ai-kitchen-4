@@ -93,3 +93,30 @@ export async function getMeta(): Promise<{ allergens: string[]; languages: Recor
   const res = await fetch(`${BASE}/api/meta`);
   return res.json();
 }
+
+export async function getFamilyRecipes(language: string): Promise<{ recipes: { id: string; slug: string; dish_name: string; category: string; total_time: string }[] }> {
+  const res = await fetch(`${BASE}/api/recipes/family?language=${language}`);
+  return res.json();
+}
+
+export async function duplicateSheet(id: string): Promise<SheetDoc> {
+  const res = await fetch(`${BASE}/api/sheet/${id}/duplicate`, { method: "POST" });
+  if (!res.ok) throw new Error("Duplicate failed");
+  return res.json();
+}
+
+export async function checkAllergens(text: string, language: string): Promise<{ dishes: { name: string; ingredients: string[]; allergens: string[]; cross_contamination: string[] }[] }> {
+  const r = await post("/allergen/check", { text, language });
+  return r.status === "done" ? r.result : await pollJob(r.job_id);
+}
+
+export async function createShare(payload: { sheet: Sheet; language: string; covers: number; service_type: string; target_food_cost: number }): Promise<string> {
+  const r = await post("/share", payload);
+  return `${BASE}/api/share/${r.id}`;
+}
+
+export const EU_ALLERGENS = [
+  "Cereals containing gluten", "Crustaceans", "Eggs", "Fish", "Peanuts",
+  "Soybeans", "Milk", "Nuts", "Celery", "Mustard", "Sesame seeds",
+  "Sulphur dioxide and sulphites", "Lupin", "Molluscs",
+];

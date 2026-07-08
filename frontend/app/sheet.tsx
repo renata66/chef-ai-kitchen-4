@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Feather } from "@expo/vector-icons";
@@ -11,7 +11,9 @@ import * as Sharing from "expo-sharing";
 import { colors, spacing, radius, font, display, body, shadow } from "@/src/theme";
 import { useLang } from "@/src/LangContext";
 import { LANGS } from "@/src/i18n";
-import { generateSheet, getSheet, translateSheet, Sheet } from "@/src/api";
+import { generateSheet, getSheet, translateSheet, createShare, Sheet } from "@/src/api";
+import { saveMyRecipe } from "@/src/myrecipes";
+import CoversInput from "@/src/components/CoversInput";
 
 const DISH_IMG = "https://images.unsplash.com/photo-1514516870926-20598973e480?crop=entropy&cs=srgb&fm=jpg&q=85&w=1080";
 const BUFFET_FACTOR = 0.675;
@@ -58,6 +60,7 @@ export default function SheetView() {
   const [contentLang, setContentLang] = useState("en");
   const [translating, setTranslating] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const [basePortions, setBasePortions] = useState(4);
   const [covers, setCovers] = useState(4);
@@ -78,6 +81,9 @@ export default function SheetView() {
         setService(doc.sheet.service_type || "plated");
         setTargetCost(doc.params?.target_food_cost || 30);
         setContentLang(doc.language || "en");
+        if (!params.demo && params.id) {
+          saveMyRecipe({ id: params.id as string, name: doc.sheet.dish_name, category: doc.sheet.category, lang: doc.language || "en", ts: Date.now() });
+        }
       } catch (e: any) {
         setError(e.message || "Failed to load");
       } finally {
@@ -127,6 +133,33 @@ export default function SheetView() {
     await Print.printAsync({ html: buildHtml(sheet, scaled, covers, service, targetCost) });
   };
 
+  const buildResolved = (): Sheet => ({
+    ...(sheet as Sheet),
+    portions: covers,
+    service_type: service,
+    ingredients: scaled!.ingredients.map((i) => ({ ...i, quantity: i._qty, cost: Number(i._cost.toFixed(2)) })),
+    cost: { ...(sheet as Sheet).cost, cost_per_portion: Number(scaled!.perPortion.toFixed(2)), food_cost_percent: targetCost, suggested_price: Number(scaled!.price.toFixed(2)) },
+  });
+
+  const onShare = async () => {
+    if (!sheet || !scaled) return;
+    setSharing(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const url = await createShare({ sheet: buildResolved(), language: contentLang, covers, service_type: service, target_food_cost: targetCost });
+      if (Platform.OS === "web") {
+        try { await (navigator as any).clipboard?.writeText(url); } catch {}
+        (window as any).open?.(url, "_blank");
+      } else {
+        await Share.share({ message: `${sheet.dish_name} — Chef AI\n${url}`, url });
+      }
+    } catch (e: any) {
+      setError(e.message || "Share failed");
+    } finally {
+      setSharing(false);
+    }
+  };
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -162,6 +195,9 @@ export default function SheetView() {
           <Pressable testID="translate-button" style={styles.headerPill} onPress={() => { Haptics.selectionAsync(); setLangOpen(true); }}>
             <Feather name="globe" size={15} color={colors.onSurface} />
             <Text style={styles.headerPillText}>{currentLangLabel}</Text>
+          </Pressable>
+          <Pressable testID="share-button" style={styles.iconPill} onPress={onShare} disabled={sharing}>
+            <Feather name={sharing ? "loader" : "share-2"} size={16} color={colors.onSurface} />
           </Pressable>
           <Pressable testID="print-button" style={styles.printBtn} onPress={onPrint}>
             <Feather name="printer" size={16} color={colors.onBrand} />
@@ -208,15 +244,7 @@ export default function SheetView() {
             <Text style={styles.cardTitle}>{t("rescale")}</Text>
             <View style={[styles.rowBetween, { marginTop: spacing.md }]}>
               <Text style={styles.label}>{t("coversLabel")}</Text>
-              <View style={styles.stepper}>
-                <Pressable testID="rescale-minus" style={styles.stepBtn} onPress={() => { Haptics.selectionAsync(); setCovers((c) => Math.max(1, c - 1)); }}>
-                  <Feather name="minus" size={16} color={colors.brand} />
-                </Pressable>
-                <Text style={styles.stepValue} testID="rescale-covers">{covers}</Text>
-                <Pressable testID="rescale-plus" style={styles.stepBtn} onPress={() => { Haptics.selectionAsync(); setCovers((c) => c + 1); }}>
-                  <Feather name="plus" size={16} color={colors.brand} />
-                </Pressable>
-              </View>
+              <CoversInput value={covers} onChange={setCovers} testID="rescale" />
             </View>
             <View style={styles.segmented}>
               {[{ k: "plated", label: t("plated") }, { k: "buffet", label: t("buffet") }, { k: "finger food", label: t("finger") }].map((o) => (
@@ -247,7 +275,7 @@ export default function SheetView() {
           <View style={styles.card}>
             {scaled.ingredients.map((ing, i) => (
               <View key={i} style={[styles.ingRow, i > 0 && styles.ingBorder]} testID={`ingredient-${i}`}>
-                <View style={{ flex: 1 }}>
+                <View style={styles.ingNameCol}>
                   <Text style={[styles.ingName, alignText]}>{ing.name}{ing.non_linear ? "  ⚠︎" : ""}</Text>
                   <View style={styles.ingMeta}>
                     <Dots n={ing.sourcing_difficulty} max={4} />
@@ -448,6 +476,7 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   headerPill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: spacing.md, height: 36, borderRadius: radius.pill, backgroundColor: colors.surfaceTertiary },
   headerPillText: { fontFamily: body, fontSize: font.sm, fontWeight: "700", color: colors.onSurface },
+  iconPill: { width: 36, height: 36, borderRadius: radius.pill, backgroundColor: colors.surfaceTertiary, alignItems: "center", justifyContent: "center" },
   printBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: spacing.md, height: 36, borderRadius: radius.pill, backgroundColor: colors.brand },
   printText: { fontFamily: body, fontSize: font.sm, fontWeight: "700", color: colors.onBrand },
   hero: { height: 200, justifyContent: "flex-end" },
@@ -482,13 +511,14 @@ const styles = StyleSheet.create({
   editHint: { fontFamily: body, fontSize: font.sm, color: colors.muted, marginTop: -spacing.xs },
   ingRow: { flexDirection: "row", alignItems: "center", paddingVertical: spacing.md, gap: spacing.sm },
   ingBorder: { borderTopWidth: 1, borderTopColor: colors.divider },
-  ingName: { fontFamily: body, fontSize: font.base, fontWeight: "600", color: colors.onSurface },
+  ingNameCol: { flex: 1, minWidth: 120, paddingRight: spacing.sm },
+  ingName: { fontFamily: body, fontSize: font.base, fontWeight: "600", color: colors.onSurface, flexWrap: "wrap" },
   ingMeta: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: 4 },
   altText: { fontFamily: body, fontSize: 11, color: colors.brandSecondary, fontStyle: "italic", flexShrink: 1 },
-  ingQty: { fontFamily: body, fontSize: font.base, fontWeight: "600", color: colors.onSurfaceTertiary, minWidth: 64, textAlign: "right" },
-  costCell: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surfaceTertiary, borderRadius: radius.sm, paddingHorizontal: 6, minWidth: 64 },
+  ingQty: { fontFamily: body, fontSize: font.base, fontWeight: "600", color: colors.onSurfaceTertiary, width: 54, flexShrink: 0, textAlign: "right" },
+  costCell: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", backgroundColor: colors.surfaceTertiary, borderRadius: radius.sm, paddingHorizontal: 6, width: 72, flexShrink: 0 },
   eurSign: { fontFamily: body, fontSize: font.sm, color: colors.muted },
-  costInput: { fontFamily: body, fontSize: font.base, fontWeight: "700", color: colors.brand, paddingVertical: 6, minWidth: 44, textAlign: "right" },
+  costInput: { fontFamily: body, fontSize: font.base, fontWeight: "700", color: colors.brand, paddingVertical: 6, width: 48, flexShrink: 0, textAlign: "right" },
   costCard: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.surfaceInverse },
   costItem: { flex: 1, alignItems: "center", gap: 4 },
   costItemLabel: { fontFamily: body, fontSize: 11, color: colors.brandTertiary, textAlign: "center" },

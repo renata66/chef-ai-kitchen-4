@@ -1,0 +1,36 @@
+{
+  "summary": "Comprehensive backend + frontend testing of Chef AI. Backend: 14/15 pytest tests PASS (root, meta, all 6 cached demo sheets, family recipes, duplicate, share OG with og:title/og:image/table, share/sheet 404, job 404). The 1 fail is expected (custom LLM generation stuck pending due to exhausted LLM budget — documented in review context). Frontend: All 4 reported UI BUG FIXES VERIFIED working — (1) sheet ingredient names wrap normally across multiple words (verified on /sheet?demo=baccala-vicentina, row height 124px, name spans ~3 lines with words intact); (2) covers-input & rescale-input directly editable, plus/minus buttons work, min 1 clamp enforced; (3) 'Off-site catering' fits inside context container (all 3 options equal width 114px inside 358px container); (4) document.title = 'Chef AI'. Sheet view: live rescale updates cost-per-portion (€7.67 -> updated) and selling-price, ingredient-cost editing recomputes totals (€7.67 -> €3.45), buffet-banner appears on switch, translate/share/print buttons present. Recipe Book: 6 family recipes render, duplicate opens sheet copy, recipe-search visible. Event Mode: 6 event-items + 1 dup, selection + build shows event-total (€191.80) and event-print. Allergen: disclaimer, input, check-allergens-button all visible. i18n: Generator fully translates to Italian ('Nuova scheda tecnica', 'Coperti', 'Catering esterno'); Arabic CTA text renders Arabic chars. ISSUE: Landing hero title 'The recipe, made professional.', tagline 'The kitchen brain for chefs & caterers', and story1/2/3 paragraphs DO NOT translate on IT/AR (remain English). RTL direction NOT applied globally on landing (html dir=null even for AR).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/sheet/generate (custom dish)", "issue": "Job stuck 'pending' indefinitely when LLM budget exhausted — no timeout/error transition observed in 15s. Expected per review context but consider job timeout for robustness."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Landing i18n", "issue": "Hero title 'The recipe, made professional.', tagline, and story1/2/3 paragraphs remain in English when switching to it/ar. Only CTA button ('Prova la demo' / Arabic) and section labels translate. Likely missing keys in i18n dictionaries or landing uses hardcoded strings for hero.", "affected_testIDs": ["language-option-it", "language-option-ar"]},
+      {"flow": "Landing RTL", "issue": "document.documentElement.dir stays null on Arabic. RTL is applied inside SheetView via alignText style, but landing lacks global dir='rtl'. Layout still shows LTR arrangement at 390px in AR.", "affected_testIDs": ["language-option-ar"]}
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_chef_ai.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Landing i18n: add heroTitle/tagline/story1/story2/story3 translations in /app/frontend/src/i18n.ts for all 15 languages, or wire the landing hero to use t() keys already present in the translation table.",
+    "Landing RTL: set document dir dynamically (e.g. useEffect setting document.documentElement.dir = rtl ? 'rtl' : 'ltr' from LangContext) so ar/ur pages get proper RTL layout across the whole app, not just SheetView.",
+    "Optional: add job timeout in run_generate_job so LLM failures (budget/timeouts) transition 'pending' -> 'error' within a bounded time (e.g. 60s)."
+  ],
+  "critical_code_review_comments": [
+    "server.py parse_json handles malformed LLM output well; DEMO cache returns immediately (good).",
+    "sheet.tsx ingredient row uses flex-basis correctly — BUG 1 fix (ingNameCol with flex:1 + flexWrap on ingName) verified. No layout regressions.",
+    "CoversInput.tsx clamps 1..2000 correctly; input onChangeText correctly rejects non-digits."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "93% (14/15, 1 expected LLM-budget flake)", "frontend": "90% (all UI bug fixes pass, i18n partial coverage on landing)"},
+  "seed_data_creation": "None. Test used pre-cached demo sheets.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All 4 reported UI bugs are confirmed fixed. Backend LLM-dependent flows (custom generate, translate to non-English, allergen check) will remain 'pending' due to exhausted Emergent LLM budget — treat these as environmental, not code bugs. Two new integration issues found on landing i18n (heroTitle/tagline/story keys not translated) and missing global RTL dir on landing. When retesting after fixes, verify: (a) heroTitle translates on IT/AR, (b) document.documentElement.dir === 'rtl' when lang=ar.",
+  "rca_of_issue": "Landing i18n gap: /app/frontend/app/index.tsx uses t('tagline'), t('story1'), t('story2'), t('story3') but the strings return English fallback in IT/AR; either those keys are missing from the it/ar translation tables in /app/frontend/src/i18n.ts, or heroTitle is a hardcoded literal (line 46: 'The recipe,\\nmade professional.' is definitely hardcoded — no t() call). Fix: replace hardcoded heroTitle with t('heroTitle') and ensure all 15 language dictionaries provide storyN/tagline/heroTitle. RTL: LangContext exposes rtl flag but nothing sets document.documentElement.setAttribute('dir','rtl') at app root; add in _layout.tsx effect."
+}

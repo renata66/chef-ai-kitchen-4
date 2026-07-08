@@ -1,6 +1,8 @@
 from fastapi import FastAPI, APIRouter, Request, HTTPException
+from fastapi.responses import HTMLResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
+import html as html_escape
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import json
@@ -125,12 +127,13 @@ Write ALL human-readable string values in {lang_name}. Use EUR (€) for money a
 The 14 EU-regulated allergens are: {", ".join(EU_ALLERGENS)}.
 
 ENFORCE these professional rules and record each one you apply in "rules_applied":
-1. BUFFET PORTIONS: if service_type is buffet, portions are 30-40% smaller than plated. Reduce ingredient quantities accordingly, set buffet_reduction_applied=true, and note it.
+1. BUFFET PORTIONS: if service_type is buffet, portions are 30-40% smaller than plated. Reduce ingredient quantities accordingly, ALWAYS set "buffet_reduction_applied": true (never null), and note it in rules_applied. If not buffet, set it false.
 2. BANQUETING > 10 covers: default proteins to sous vide + final searing, and provide a D-1 / D-Day prep_plan.
 3. NON-LINEAR SCALING: yeast, salt, spices and gelatine do NOT scale linearly. Mark non_linear=true and give a non_linear_note with corrected guidance.
 4. FOOD COST TARGETS by context: fine dining/restaurant 25-30%, casual 28-35%, catering 30-40%, pastry 20-30%. Set target_range and compute suggested_price from cost_per_portion and the target.
 5. BUFFET HOLDING LIMITS: max 4h hot (>60°C), max 2h cold. Reflect in execution.buffet and haccp.
 6. OFF-SITE CATERING: only transportable equipment in equipment.mobile (induction plates, chafing dishes, portable immersion circulator, insulated boxes).
+7. PRACTICAL INGREDIENT FORMATS: this is for real professional working kitchens, not fine-dining brigades with unlimited prep time. Specify every ingredient in a ready-to-use professional format — frozen, HoReCa/wholesale packaged format, or "quarta gamma" (pre-cleaned, pre-cut, ready-to-cook fresh produce). Example: risi e bisi uses FROZEN peas, never fresh peas to shell. Use raw-from-scratch prep (shelling, podding, cleaning whole fish, etc.) ONLY if the user explicitly asks; if so, add the extra labour time to total_time and note it. Reflect the format in each ingredient name (e.g. "Peas, frozen", "Cod fillet, cleaned/portioned", "Soffritto base, quarta gamma") and record this in rules_applied.
 
 Scale all ingredient quantities to the requested number of covers. Be precise, realistic and credible to professional chefs."""
 
@@ -159,10 +162,32 @@ def parse_json(text: str) -> Dict[str, Any]:
         if t.lstrip().lower().startswith("json"):
             t = t.lstrip()[4:]
     t = t.strip().strip("`").strip()
-    start, end = t.find("{"), t.rfind("}")
-    if start != -1 and end != -1:
-        t = t[start:end + 1]
-    return json.loads(t)
+    start = t.find("{")
+    if start == -1:
+        return json.loads(t)
+    # Brace-match from the first { to the balanced close, ignoring braces in strings.
+    depth = 0
+    in_str = False
+    esc = False
+    for i in range(start, len(t)):
+        ch = t[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        else:
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return json.loads(t[start:i + 1])
+    return json.loads(t[start:])
 
 # ---------------- Routes ----------------
 @api_router.get("/")
@@ -262,6 +287,160 @@ async def get_sheet(sheet_id: str):
         raise HTTPException(status_code=404, detail="Sheet not found")
     doc.pop("_id", None)
     return doc
+
+# ---------------- Recipe book ----------------
+@api_router.get("/recipes/family")
+async def family_recipes(language: str = "en"):
+    out = []
+    for r in DEMO_RECIPES:
+        doc = await db.sheets.find_one({"demo_slug": r["slug"], "language": language}) \
+            or await db.sheets.find_one({"demo_slug": r["slug"], "language": "en"})
+        if doc:
+            s = doc["sheet"]
+            out.append({"id": doc["id"], "slug": r["slug"], "dish_name": s.get("dish_name"),
+                        "category": s.get("category"), "total_time": s.get("total_time")})
+    return {"recipes": out}
+
+@api_router.post("/sheet/{sheet_id}/duplicate")
+async def duplicate_sheet(sheet_id: str):
+    doc = await db.sheets.find_one({"id": sheet_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Sheet not found")
+    new = {k: v for k, v in doc.items() if k != "_id"}
+    new["id"] = str(uuid.uuid4())
+    new["demo_slug"] = None
+    new["is_family"] = False
+    new["sheet"] = dict(new["sheet"])
+    new["sheet"]["dish_name"] = f"{new['sheet'].get('dish_name','')} (copy)"
+    new["created_at"] = datetime.now(timezone.utc).isoformat()
+    await db.sheets.insert_one(dict(new))
+    new.pop("_id", None)
+    return new
+
+# ---------------- Allergen checker ----------------
+class AllergenRequest(BaseModel):
+    text: str
+    language: str = "en"
+
+async def run_allergen_job(job_id: str, text: str, language: str):
+    try:
+        lang_name = LANGUAGE_NAMES.get(language, "English")
+        system = (
+            "You are a food-safety allergen analyst for a professional kitchen. "
+            f"The 14 EU-regulated allergens are: {', '.join(EU_ALLERGENS)}. "
+            "The input is either a list of ingredients or a menu with one dish per line "
+            "(often 'Dish name: ingredient, ingredient'). Analyse EACH dish. "
+            "Return ONLY valid JSON: {\"dishes\":[{\"name\":string,\"ingredients\":[string],"
+            "\"allergens\":[strings chosen from the 14 EU allergens],"
+            "\"cross_contamination\":[short warning strings such as 'Shared fryer with gluten items',"
+            "'Airborne flour','Shared slicer with dairy']}]}. "
+            "Detect allergens even when implicit (e.g. fresh egg pasta -> Eggs & Cereals containing gluten; "
+            "mascarpone -> Milk; savoiardi -> Cereals containing gluten & Eggs; stockfish/anchovies -> Fish). "
+            f"Write dish names and warnings in {lang_name}. Keep allergen values in English canonical form."
+        )
+        chat = LlmChat(api_key=EMERGENT_LLM_KEY, session_id=f"al-{uuid.uuid4()}", system_message=system) \
+            .with_model("anthropic", "claude-sonnet-4-6").with_params(max_tokens=4000)
+        resp = await chat.send_message(UserMessage(text=text))
+        data = parse_json(resp)
+        await db.jobs.update_one({"job_id": job_id}, {"$set": {"status": "done", "result": data}})
+    except Exception as e:
+        logger.exception("Allergen job failed")
+        await db.jobs.update_one({"job_id": job_id}, {"$set": {"status": "error", "error": str(e)}})
+
+@api_router.post("/allergen/check")
+async def allergen_check(req: AllergenRequest):
+    job_id = await create_job(lambda jid: run_allergen_job(jid, req.text, req.language))
+    return {"status": "pending", "job_id": job_id}
+
+# ---------------- Share (public read-only link with OG) ----------------
+class ShareRequest(BaseModel):
+    sheet: Dict[str, Any]
+    language: str = "en"
+    covers: Optional[int] = None
+    service_type: Optional[str] = None
+    target_food_cost: Optional[int] = None
+
+@api_router.post("/share")
+async def create_share(req: ShareRequest):
+    sid = str(uuid.uuid4())[:10]
+    await db.shares.insert_one({
+        "id": sid, "sheet": req.sheet, "language": req.language,
+        "covers": req.covers, "service_type": req.service_type,
+        "target_food_cost": req.target_food_cost,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return {"id": sid}
+
+DISH_OG_IMAGE = "https://images.unsplash.com/photo-1514516870926-20598973e480?crop=entropy&cs=srgb&fm=jpg&q=85&w=1200"
+
+def render_share_html(doc: Dict[str, Any]) -> str:
+    s = doc["sheet"]
+    lang = doc.get("language", "en")
+    rtl = lang in ("ar", "ur")
+    e = html_escape.escape
+    name = e(s.get("dish_name", "Technical Sheet"))
+    covers = doc.get("covers") or s.get("portions") or ""
+    service = e(str(doc.get("service_type") or s.get("service_type") or ""))
+    desc = f"{e(str(s.get('category','')))} · {covers} covers · {service} · {e(str(s.get('total_time','')))} — Chef AI technical sheet"
+    ing = "".join(
+        f"<tr><td>{e(str(i.get('name','')))}</td><td>{e(str(i.get('quantity','')))} {e(str(i.get('unit','')))}</td><td>€{float(i.get('cost',0) or 0):.2f}</td></tr>"
+        for i in s.get("ingredients", []))
+    cook = "".join(
+        f"<li><b>{n+1}.</b> {e(str(c.get('step','')))} <i>{e(str(c.get('temperature','')))} {e(str(c.get('time','')))}</i></li>"
+        for n, c in enumerate(s.get("method", {}).get("cooking", [])))
+    mise = "".join(f"<li>{e(str(m))}</li>" for m in s.get("method", {}).get("mise_en_place", []))
+    allergens = ", ".join(e(str(a)) for a in s.get("allergens", []))
+    cost = s.get("cost", {})
+    haccp = s.get("haccp", {})
+    exec_ = s.get("execution", {})
+    buf = exec_.get("buffet", {}) if isinstance(exec_.get("buffet"), dict) else {}
+    return f"""<!DOCTYPE html><html lang="{lang}" dir="{'rtl' if rtl else 'ltr'}"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>{name} — Chef AI</title>
+<meta name="description" content="{desc}"/>
+<meta property="og:type" content="article"/>
+<meta property="og:title" content="{name} — Chef AI"/>
+<meta property="og:description" content="{desc}"/>
+<meta property="og:image" content="{DISH_OG_IMAGE}"/>
+<meta property="og:site_name" content="Chef AI"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="{name} — Chef AI"/>
+<meta name="twitter:description" content="{desc}"/>
+<meta name="twitter:image" content="{DISH_OG_IMAGE}"/>
+<style>
+body{{font-family:Georgia,'Times New Roman',serif;color:#2C2A28;background:#FBF9F6;margin:0;padding:24px;line-height:1.5;{'direction:rtl;text-align:right;' if rtl else ''}}}
+.wrap{{max-width:720px;margin:0 auto;background:#fff;border:1px solid #E0D7CD;border-radius:14px;padding:28px}}
+h1{{font-size:30px;margin:0;color:#2C2A28}}
+.kicker{{color:#A64B2A;letter-spacing:2px;font-size:12px;text-transform:uppercase;font-weight:bold}}
+.meta{{color:#606F49;font-size:14px;margin-top:6px}}
+h2{{font-size:14px;border-bottom:2px solid #A64B2A;padding-bottom:5px;margin-top:26px;color:#A64B2A;text-transform:uppercase;letter-spacing:1px}}
+table{{width:100%;border-collapse:collapse;font-size:14px}}td{{padding:7px 4px;border-bottom:1px solid #E0D7CD}}
+ul,ol{{padding-{'right' if rtl else 'left'}:18px;font-size:14px}}li{{margin-bottom:6px}}
+.box{{background:#F0EBE1;padding:12px 16px;border-radius:10px;font-size:14px;margin-top:10px}}
+.cost{{font-weight:bold;font-size:16px}}
+.brand{{text-align:center;color:#8A827A;font-size:12px;margin-top:24px}}
+.badge{{display:inline-block;background:#606F49;color:#fff;padding:3px 10px;border-radius:999px;font-size:11px;letter-spacing:1px}}
+</style></head><body><div class="wrap">
+<div class="kicker">CHEF AI · VERONA 1935</div>
+<h1>{name}</h1>
+<div class="meta">{e(str(s.get('category','')))} · {covers} covers · {service} · {e(str(s.get('total_time','')))}</div>
+<h2>Ingredients</h2><table>{ing}</table>
+<div class="box cost">Cost/portion €{float(cost.get('cost_per_portion',0) or 0):.2f} · Food cost {e(str(cost.get('food_cost_percent','')))}% · Suggested price €{float(cost.get('suggested_price',0) or 0):.2f}</div>
+{f'<h2>Allergens</h2><p>{allergens}</p>' if allergens else ''}
+<h2>Mise en place</h2><ul>{mise}</ul>
+<h2>Method</h2><ol style="list-style:none;padding-{'right' if rtl else 'left'}:0">{cook}</ol>
+<h2>HACCP</h2><div class="box">Core temp: {e(str(haccp.get('core_temp','')))} · Blast chill: {'Yes' if haccp.get('blast_chill') else 'No'} · Storage: {e(str(haccp.get('storage','')))} ({e(str(haccp.get('storage_duration','')))}) · Regeneration: {e(str(haccp.get('regeneration','')))}</div>
+<h2>Execution — Plated</h2><p>{e(str(exec_.get('plated','')))}</p>
+<h2>Execution — Buffet</h2><p>{e(str(buf.get('container','')))} · {e(str(buf.get('holding','')))} · {e(str(buf.get('max_exposure','')))}</p>
+<div class="brand">Built by a family food business — Verona, Italy, since 1935 · Shared with Chef AI</div>
+</div></body></html>"""
+
+@api_router.get("/share/{share_id}", response_class=HTMLResponse)
+async def get_share(share_id: str):
+    doc = await db.shares.find_one({"id": share_id})
+    if not doc:
+        return HTMLResponse("<h1>Sheet not found</h1>", status_code=404)
+    return HTMLResponse(render_share_html(doc))
 
 app.include_router(api_router)
 

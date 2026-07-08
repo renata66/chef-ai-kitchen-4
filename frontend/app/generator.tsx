@@ -7,6 +7,7 @@ import * as Haptics from "expo-haptics";
 import { colors, spacing, radius, font, display, body, shadow } from "@/src/theme";
 import { useLang } from "@/src/LangContext";
 import { generateSheet } from "@/src/api";
+import CoversInput from "@/src/components/CoversInput";
 
 const ALLERGENS = ["Gluten", "Crustaceans", "Eggs", "Fish", "Peanuts", "Soybeans", "Milk", "Nuts", "Celery", "Mustard", "Sesame", "Sulphites", "Lupin", "Molluscs"];
 
@@ -15,7 +16,7 @@ function Segmented({ options, value, onChange, testID }: { options: { k: string;
     <View style={styles.segmented} testID={testID}>
       {options.map((o) => (
         <Pressable key={o.k} testID={`${testID}-${o.k}`} onPress={() => { Haptics.selectionAsync(); onChange(o.k); }} style={[styles.segment, value === o.k && styles.segmentActive]}>
-          <Text style={[styles.segmentText, value === o.k && styles.segmentTextActive]}>{o.label}</Text>
+          <Text numberOfLines={2} adjustsFontSizeToFit style={[styles.segmentText, value === o.k && styles.segmentTextActive]}>{o.label}</Text>
         </Pressable>
       ))}
     </View>
@@ -83,14 +84,8 @@ export default function Generator() {
 
           <View style={styles.rowBetween}>
             <Text style={styles.label}>{t("coversLabel")}</Text>
-            <View style={styles.stepper}>
-              <Pressable testID="covers-minus" style={styles.stepBtn} onPress={() => { Haptics.selectionAsync(); setCovers((c) => Math.max(1, c - 1)); }}>
-                <Feather name="minus" size={18} color={colors.brand} />
-              </Pressable>
-              <Text style={styles.stepValue} testID="covers-value">{covers}</Text>
-              <Pressable testID="covers-plus" style={styles.stepBtn} onPress={() => { Haptics.selectionAsync(); setCovers((c) => c + 1); }}>
-                <Feather name="plus" size={18} color={colors.brand} />
-              </Pressable>
+            <View style={{ marginTop: spacing.lg }}>
+              <CoversInput value={covers} onChange={setCovers} testID="covers" />
             </View>
           </View>
 
@@ -147,9 +142,9 @@ const styles = StyleSheet.create({
   stepBtn: { width: 40, height: 40, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.brand, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSecondary },
   stepValue: { fontFamily: body, fontSize: font.xl, fontWeight: "800", color: colors.onSurface, minWidth: 28, textAlign: "center" },
   segmented: { flexDirection: "row", backgroundColor: colors.surfaceTertiary, borderRadius: radius.md, padding: 4, gap: 4 },
-  segment: { flex: 1, height: 42, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
+  segment: { flex: 1, minHeight: 42, paddingVertical: 6, paddingHorizontal: 4, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   segmentActive: { backgroundColor: colors.brand },
-  segmentText: { fontFamily: body, fontSize: font.sm, fontWeight: "700", color: colors.onSurfaceTertiary },
+  segmentText: { fontFamily: body, fontSize: font.sm, fontWeight: "700", color: colors.onSurfaceTertiary, textAlign: "center" },
   segmentTextActive: { color: colors.onBrand },
   costValue: { fontFamily: body, fontSize: font.xl, fontWeight: "800", color: colors.brand, marginTop: spacing.lg },
   costRow: { flexDirection: "row", gap: spacing.sm },

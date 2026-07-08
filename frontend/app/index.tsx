@@ -81,6 +81,24 @@ export default function Landing() {
               ))}
             </View>
           )}
+
+          <Text style={styles.sectionTitle}>{t("tools")}</Text>
+          <View style={styles.toolsRow}>
+            <Pressable testID="nav-recipe-book" style={styles.toolCard} onPress={() => { Haptics.selectionAsync(); router.push("/book"); }}>
+              <Feather name="book-open" size={20} color={colors.brand} />
+              <Text style={styles.toolText}>{t("recipeBook")}</Text>
+            </Pressable>
+            <Pressable testID="nav-event-mode" style={styles.toolCard} onPress={() => { Haptics.selectionAsync(); router.push("/event"); }}>
+              <Feather name="calendar" size={20} color={colors.brand} />
+              <Text style={styles.toolText}>{t("eventMode")}</Text>
+            </Pressable>
+            <Pressable testID="nav-allergen-checker" style={styles.toolCard} onPress={() => { Haptics.selectionAsync(); router.push("/allergen"); }}>
+              <Feather name="alert-octagon" size={20} color={colors.brand} />
+              <Text style={styles.toolText}>{t("allergenChecker")}</Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.footer} testID="landing-footer">{t("footer")}</Text>
         </View>
       </ScrollView>
 
@@ -121,6 +139,10 @@ const styles = StyleSheet.create({
   demoName: { fontFamily: display, fontSize: font.xl, fontWeight: "700", color: colors.onSurface },
   demoLink: { flexDirection: "row", alignItems: "center", gap: 6 },
   demoLinkText: { fontFamily: body, fontSize: font.base, fontWeight: "700", color: colors.brand },
+  toolsRow: { flexDirection: "row", gap: spacing.sm },
+  toolCard: { flex: 1, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingVertical: spacing.lg, paddingHorizontal: spacing.sm, alignItems: "center", gap: spacing.sm, ...shadow },
+  toolText: { fontFamily: body, fontSize: font.sm, fontWeight: "700", color: colors.onSurface, textAlign: "center" },
+  footer: { fontFamily: body, fontSize: font.sm, color: colors.muted, textAlign: "center", lineHeight: 20, marginTop: spacing.xl, marginBottom: spacing.md },
   ctaBar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   ctaPrimary: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.brand, height: 54, borderRadius: radius.md },
   ctaPrimaryText: { fontFamily: body, fontSize: font.lg, fontWeight: "800", color: colors.onBrand },
