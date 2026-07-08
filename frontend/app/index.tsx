@@ -1,30 +1,128 @@
-import { Text, View, StyleSheet, Image } from "react-native";
+import React, { useEffect, useState } from "react";
+import { ScrollView, StyleSheet, Text, View, Pressable, ActivityIndicator } from "react-native";
+import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
+import { colors, spacing, radius, font, display, body, shadow } from "@/src/theme";
+import { useLang } from "@/src/LangContext";
+import LanguagePicker from "@/src/components/LanguagePicker";
+import { getMeta } from "@/src/api";
 
-const EXPO_PUBLIC_BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+const HERO = "https://images.unsplash.com/photo-1762033740723-7f826bafb5b6?crop=entropy&cs=srgb&fm=jpg&q=85&w=1080";
 
-export default function Index() {
-  console.log(EXPO_PUBLIC_BACKEND_URL, "EXPO_PUBLIC_BACKEND_URL");
+export default function Landing() {
+  const { t } = useLang();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [demos, setDemos] = useState<{ slug: string; dish: string }[]>([]);
+
+  useEffect(() => {
+    getMeta().then((m) => setDemos(m.demo_recipes)).catch(() => {});
+  }, []);
+
+  const openDemo = (slug: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push(`/sheet?demo=${slug}`);
+  };
 
   return (
     <View style={styles.container}>
-      <Image
-        source={require("../assets/images/app-image.png")}
-        style={styles.image}
-      />
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 100 }} showsVerticalScrollIndicator={false}>
+        <View style={styles.hero}>
+          <Image source={{ uri: HERO }} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
+          <LinearGradient colors={["rgba(44,42,40,0.15)", "rgba(44,42,40,0.55)", "rgba(44,42,40,0.92)"]} style={StyleSheet.absoluteFill} />
+          <View style={[styles.heroTop, { paddingTop: insets.top + spacing.sm }]}>
+            <View style={styles.brandRow}>
+              <Feather name="award" size={18} color={colors.onSurfaceInverse} />
+              <Text style={styles.brandMark}>CHEF AI</Text>
+            </View>
+            <LanguagePicker dark />
+          </View>
+          <View style={styles.heroContent}>
+            <Text style={styles.heroKicker}>VERONA · 1935</Text>
+            <Text style={styles.heroTitle}>The recipe,{"\n"}made professional.</Text>
+            <Text style={styles.tagline}>{t("tagline")}</Text>
+          </View>
+        </View>
+
+        <View style={styles.body}>
+          <Text style={styles.story}>{t("story1")}</Text>
+          <Text style={styles.story}>{t("story2")}</Text>
+          <Text style={styles.story}>{t("story3")}</Text>
+
+          <View style={styles.unescoCard} testID="unesco-card">
+            <View style={styles.unescoBadge}>
+              <Feather name="globe" size={14} color={colors.onBrandSecondary} />
+              <Text style={styles.unescoBadgeText}>UNESCO 2025</Text>
+            </View>
+            <Text style={styles.unescoText}>{t("unesco")}</Text>
+          </View>
+
+          <Text style={styles.sectionTitle}>{t("demoRecipes")}</Text>
+          {demos.length === 0 ? (
+            <ActivityIndicator color={colors.brand} style={{ marginVertical: spacing.lg }} />
+          ) : (
+            <View style={styles.demoGrid}>
+              {demos.map((d) => (
+                <Pressable key={d.slug} testID={`demo-recipe-${d.slug}`} style={styles.demoCard} onPress={() => openDemo(d.slug)}>
+                  <View style={styles.heritagePill}>
+                    <Feather name="bookmark" size={11} color={colors.onBrandTertiary} />
+                    <Text style={styles.heritagePillText}>{t("familyBadge")}</Text>
+                  </View>
+                  <Text style={styles.demoName}>{d.dish}</Text>
+                  <View style={styles.demoLink}>
+                    <Text style={styles.demoLinkText}>{t("tryDemo")}</Text>
+                    <Feather name="arrow-right" size={14} color={colors.brand} />
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
+      </ScrollView>
+
+      <View style={[styles.ctaBar, { paddingBottom: insets.bottom + spacing.md }]}>
+        <Pressable testID="try-demo-button" style={styles.ctaPrimary} onPress={() => openDemo("ravioli-amarone")}>
+          <Feather name="play-circle" size={18} color={colors.onBrand} />
+          <Text style={styles.ctaPrimaryText}>{t("tryDemo")}</Text>
+        </Pressable>
+        <Pressable testID="create-new-button" style={styles.ctaSecondary} onPress={() => router.push("/generator")}>
+          <Feather name="edit-3" size={18} color={colors.brand} />
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#0c0c0c",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  image: {
-    width: "100%",
-    height: "100%",
-    resizeMode: "contain",
-  },
+  container: { flex: 1, backgroundColor: colors.surface },
+  hero: { height: 460, justifyContent: "space-between" },
+  heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.lg },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  brandMark: { fontFamily: body, fontSize: font.base, fontWeight: "800", letterSpacing: 3, color: colors.onSurfaceInverse },
+  heroContent: { padding: spacing.xl, paddingBottom: spacing["2xl"] },
+  heroKicker: { fontFamily: body, fontSize: font.sm, letterSpacing: 3, fontWeight: "700", color: colors.brandTertiary, marginBottom: spacing.sm },
+  heroTitle: { fontFamily: display, fontSize: 42, lineHeight: 46, fontWeight: "700", color: colors.onSurfaceInverse },
+  tagline: { fontFamily: body, fontSize: font.lg, color: colors.brandTertiary, marginTop: spacing.md },
+  body: { padding: spacing.xl, gap: spacing.md },
+  story: { fontFamily: body, fontSize: font.lg, lineHeight: 26, color: colors.onSurfaceTertiary },
+  unescoCard: { backgroundColor: colors.surfaceInverse, borderRadius: radius.lg, padding: spacing.lg, marginTop: spacing.md, gap: spacing.md },
+  unescoBadge: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors.brandSecondary, alignSelf: "flex-start", paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill },
+  unescoBadgeText: { fontFamily: body, fontSize: font.sm, fontWeight: "800", color: colors.onBrandSecondary, letterSpacing: 1 },
+  unescoText: { fontFamily: body, fontSize: font.base, lineHeight: 22, color: colors.onSurfaceInverse },
+  sectionTitle: { fontFamily: display, fontSize: font["2xl"], fontWeight: "700", color: colors.onSurface, marginTop: spacing.lg },
+  demoGrid: { gap: spacing.md },
+  demoCard: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.lg, borderWidth: 1, borderColor: colors.border, ...shadow, gap: spacing.sm },
+  heritagePill: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", backgroundColor: colors.brandTertiary, paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radius.pill },
+  heritagePillText: { fontFamily: body, fontSize: 11, fontWeight: "700", color: colors.onBrandTertiary, letterSpacing: 0.5 },
+  demoName: { fontFamily: display, fontSize: font.xl, fontWeight: "700", color: colors.onSurface },
+  demoLink: { flexDirection: "row", alignItems: "center", gap: 6 },
+  demoLinkText: { fontFamily: body, fontSize: font.base, fontWeight: "700", color: colors.brand },
+  ctaBar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
+  ctaPrimary: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.brand, height: 54, borderRadius: radius.md },
+  ctaPrimaryText: { fontFamily: body, fontSize: font.lg, fontWeight: "800", color: colors.onBrand },
+  ctaSecondary: { width: 54, height: 54, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.brand, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSecondary },
 });
