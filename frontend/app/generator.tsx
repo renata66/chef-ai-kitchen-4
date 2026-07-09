@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,9 +7,30 @@ import * as Haptics from "expo-haptics";
 import { colors, spacing, radius, font, display, body, shadow } from "@/src/theme";
 import { useLang } from "@/src/LangContext";
 import { generateSheet } from "@/src/api";
+import { useSpeech } from "@/src/useSpeech";
 import CoversInput from "@/src/components/CoversInput";
 
 const ALLERGENS = ["Gluten", "Crustaceans", "Eggs", "Fish", "Peanuts", "Soybeans", "Milk", "Nuts", "Celery", "Mustard", "Sesame", "Sulphites", "Lupin", "Molluscs"];
+
+function MicButton({ listening, onPress }: { listening: boolean; onPress: () => void }) {
+  const pulse = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!listening) { pulse.setValue(1); return; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 1.22, duration: 550, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 1, duration: 550, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [listening, pulse]);
+  return (
+    <Pressable testID="mic-button" onPress={onPress} style={styles.micBtn} hitSlop={8}>
+      <Animated.View style={[styles.micInner, listening && styles.micInnerActive, { transform: [{ scale: pulse }] }]}>
+        <Feather name={listening ? "square" : "mic"} size={16} color={listening ? colors.onBrand : colors.brand} />
+      </Animated.View>
+    </Pressable>
+  );
+}
 
 function Segmented({ options, value, onChange, testID }: { options: { k: string; label: string }[]; value: string; onChange: (v: string) => void; testID: string }) {
   return (
@@ -29,6 +50,7 @@ export default function Generator() {
   const insets = useSafeAreaInsets();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const fromIngredients = mode === "ingredients";
+  const speech = useSpeech(lang);
 
   const [dish, setDish] = useState("");
   const [ingredients, setIngredients] = useState("");
@@ -40,9 +62,14 @@ export default function Generator() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const toggleAllergen = (a: string) => {
-    Haptics.selectionAsync();
+  const toggleAllergen = (a: string) => {    Haptics.selectionAsync();
     setAllergens((p) => (p.includes(a) ? p.filter((x) => x !== a) : [...p, a]));
+  };
+
+  const toggleMic = (current: string, setter: (v: string) => void) => {
+    Haptics.selectionAsync();
+    if (speech.listening) speech.stop();
+    else speech.start(current, setter);
   };
 
   const onGenerate = async () => {
@@ -82,30 +109,46 @@ export default function Generator() {
           {fromIngredients ? (
             <>
               <Text style={styles.label}>{t("ingredientsLabel")}</Text>
-              <TextInput
-                testID="ingredients-input"
-                style={[styles.input, { minHeight: 90 }]}
-                value={ingredients}
-                onChangeText={setIngredients}
-                placeholder={t("ingredientsPh")}
-                placeholderTextColor={colors.muted}
-                multiline
-              />
+              <View style={styles.inputWrap}>
+                <TextInput
+                  testID="ingredients-input"
+                  style={[styles.input, { minHeight: 90 }, speech.supported && styles.inputWithMic]}
+                  value={ingredients}
+                  onChangeText={setIngredients}
+                  placeholder={t("ingredientsPh")}
+                  placeholderTextColor={colors.muted}
+                  multiline
+                />
+                {speech.supported ? (
+                  <MicButton listening={speech.listening} onPress={() => toggleMic(ingredients, setIngredients)} />
+                ) : null}
+              </View>
             </>
           ) : (
             <>
               <Text style={styles.label}>{t("dishLabel")}</Text>
-              <TextInput
-                testID="dish-input"
-                style={styles.input}
-                value={dish}
-                onChangeText={setDish}
-                placeholder={t("dishPh")}
-                placeholderTextColor={colors.muted}
-                multiline
-              />
+              <View style={styles.inputWrap}>
+                <TextInput
+                  testID="dish-input"
+                  style={[styles.input, speech.supported && styles.inputWithMic]}
+                  value={dish}
+                  onChangeText={setDish}
+                  placeholder={t("dishPh")}
+                  placeholderTextColor={colors.muted}
+                  multiline
+                />
+                {speech.supported ? (
+                  <MicButton listening={speech.listening} onPress={() => toggleMic(dish, setDish)} />
+                ) : null}
+              </View>
             </>
           )}
+          {speech.supported && speech.listening ? (
+            <View style={styles.listeningRow} testID="listening-indicator">
+              <View style={styles.listeningDot} />
+              <Text style={styles.listeningText}>{t("listening")}</Text>
+            </View>
+          ) : null}
 
           <View style={styles.rowBetween}>
             <Text style={styles.label}>{t("coversLabel")}</Text>
@@ -162,6 +205,14 @@ const styles = StyleSheet.create({
   sub: { fontFamily: body, fontSize: font.base, color: colors.onSurfaceTertiary, marginBottom: spacing.lg, lineHeight: 20 },
   label: { fontFamily: body, fontSize: font.base, fontWeight: "700", color: colors.onSurface, marginBottom: spacing.sm, marginTop: spacing.lg },
   input: { backgroundColor: colors.surfaceSecondary, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, fontFamily: body, fontSize: font.lg, color: colors.onSurface, minHeight: 56 },
+  inputWrap: { position: "relative" },
+  inputWithMic: { paddingRight: 56 },
+  micBtn: { position: "absolute", right: 8, top: 8 },
+  micInner: { width: 40, height: 40, borderRadius: 20, borderWidth: 1.5, borderColor: colors.brand, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
+  micInnerActive: { backgroundColor: colors.error, borderColor: colors.error },
+  listeningRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: spacing.sm },
+  listeningDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.error },
+  listeningText: { fontFamily: body, fontSize: font.base, fontWeight: "700", color: colors.error },
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   stepper: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: spacing.lg },
   stepBtn: { width: 40, height: 40, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.brand, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSecondary },
