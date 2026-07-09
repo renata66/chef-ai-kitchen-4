@@ -11,7 +11,7 @@ import * as Sharing from "expo-sharing";
 import { colors, spacing, radius, font, display, body, shadow } from "@/src/theme";
 import { useLang } from "@/src/LangContext";
 import { LANGS } from "@/src/i18n";
-import { localizeSheet, createShare, Sheet } from "@/src/api";
+import { localizeSheet, createShare, generateSheet, Sheet } from "@/src/api";
 import { saveMyRecipe } from "@/src/myrecipes";
 import { DISH_IMAGES, BRAND, DISH_IMAGE_FILE } from "@/src/dishImages";
 import CoversInput from "@/src/components/CoversInput";
@@ -61,6 +61,8 @@ export default function SheetView() {
   const [translating, setTranslating] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [genParams, setGenParams] = useState<any>(null);
+  const [regenerating, setRegenerating] = useState(false);
 
   const [basePortions, setBasePortions] = useState(4);
   const [covers, setCovers] = useState(4);
@@ -84,6 +86,7 @@ export default function SheetView() {
         setOverrides({});
       }
       setTargetCost(doc.params?.target_food_cost || 30);
+      setGenParams(doc.params || null);
       setContentLang(doc.language || targetLang);
       if (!params.demo && doc.id) {
         saveMyRecipe({ id: doc.id, name: doc.sheet.dish_name, category: doc.sheet.category, lang: doc.language, ts: Date.now() });
@@ -144,8 +147,35 @@ export default function SheetView() {
     cost: { ...(sheet as Sheet).cost, cost_per_portion: Number(scaled!.perPortion.toFixed(2)), food_cost_percent: targetCost, suggested_price: Number(scaled!.price.toFixed(2)) },
   });
 
-  const onShare = async () => {
-    if (!sheet || !scaled) return;
+  const fromIngredients = !!genParams?.ingredients_text;
+
+  const onProposeAnother = async () => {
+    if (!fromIngredients || !sheet) return;
+    setRegenerating(true);
+    setError("");
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    try {
+      const exclude = [...(genParams.exclude_dishes || []), sheet.dish_name].filter(Boolean);
+      const doc = await generateSheet({
+        dish: "",
+        ingredients_text: genParams.ingredients_text,
+        exclude_dishes: exclude,
+        covers: genParams.covers || covers,
+        service_type: genParams.service_type || "plated",
+        context: genParams.context || "restaurant",
+        target_food_cost: genParams.target_food_cost || targetCost,
+        allergens_to_avoid: genParams.allergens_to_avoid || [],
+        language: appLang,
+      });
+      router.replace(`/sheet?id=${doc.id}`);
+    } catch (e: any) {
+      setError(e.message || "Failed");
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  const onShare = async () => {    if (!sheet || !scaled) return;
     setSharing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
@@ -226,6 +256,22 @@ export default function SheetView() {
         </View>
 
         <View style={styles.bodyPad}>
+          {/* "Why this dish" + propose another (ingredients mode) */}
+          {fromIngredients && (sheet.proposed_reason || true) ? (
+            <View style={styles.proposeCard} testID="propose-card">
+              {sheet.proposed_reason ? (
+                <>
+                  <Text style={styles.proposeLabel}>{t("whyThisDish")}</Text>
+                  <Text style={[styles.proposeReason, alignText]}>{sheet.proposed_reason}</Text>
+                </>
+              ) : null}
+              <Pressable testID="propose-another-button" style={[styles.proposeBtn, regenerating && { opacity: 0.6 }]} onPress={onProposeAnother} disabled={regenerating}>
+                <Feather name="refresh-cw" size={15} color={colors.brand} />
+                <Text style={styles.proposeBtnText}>{t("proposeAnother")}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
           {/* Stat cards */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statRow}>
             <View style={styles.statCard}>
@@ -421,10 +467,10 @@ export default function SheetView() {
       </ScrollView>
 
       {/* Translating overlay */}
-      {translating && (
+      {(translating || regenerating) && (
         <View style={styles.overlay} testID="translating-overlay">
           <ActivityIndicator size="large" color={colors.onSurfaceInverse} />
-          <Text style={styles.overlayText}>{t("translating")}</Text>
+          <Text style={styles.overlayText}>{regenerating ? t("generating") : t("translating")}</Text>
         </View>
       )}
 
@@ -492,6 +538,11 @@ const styles = StyleSheet.create({
   category: { fontFamily: body, fontSize: font.sm, fontWeight: "700", letterSpacing: 2, color: colors.brandTertiary },
   dishTitle: { fontFamily: display, fontSize: font["3xl"], fontWeight: "700", color: colors.onSurfaceInverse, marginTop: 4 },
   bodyPad: { padding: spacing.lg, gap: spacing.md },
+  proposeCard: { backgroundColor: colors.surfaceTertiary, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm, borderWidth: 1, borderColor: colors.border },
+  proposeLabel: { fontFamily: body, fontSize: font.sm, fontWeight: "800", color: colors.brandSecondary, textTransform: "uppercase", letterSpacing: 0.5 },
+  proposeReason: { fontFamily: body, fontSize: font.base, color: colors.onSurface, lineHeight: 21, fontStyle: "italic" },
+  proposeBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 46, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.brand, backgroundColor: colors.surface, marginTop: spacing.xs },
+  proposeBtnText: { fontFamily: body, fontSize: font.base, fontWeight: "700", color: colors.brand },
   statRow: { gap: spacing.md, paddingRight: spacing.lg },
   statCard: { backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: colors.border, minWidth: 120, gap: 6 },
   statLabel: { fontFamily: body, fontSize: font.sm, fontWeight: "700", color: colors.muted, textTransform: "uppercase", letterSpacing: 0.5 },

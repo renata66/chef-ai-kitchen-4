@@ -13,6 +13,7 @@ export type Ingredient = {
 
 export type Sheet = {
   dish_name: string;
+  proposed_reason?: string | null;
   category: string;
   portions: number;
   service_type: string;
@@ -36,6 +37,8 @@ export type SheetDoc = { id: string; sheet: Sheet; params: any; language: string
 
 export type GenParams = {
   dish: string;
+  ingredients_text?: string;
+  exclude_dishes?: string[];
   covers: number;
   service_type: string;
   context: string;

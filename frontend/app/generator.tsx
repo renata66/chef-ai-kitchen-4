@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { colors, spacing, radius, font, display, body, shadow } from "@/src/theme";
@@ -27,8 +27,11 @@ export default function Generator() {
   const { t, lang } = useLang();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  const fromIngredients = mode === "ingredients";
 
   const [dish, setDish] = useState("");
+  const [ingredients, setIngredients] = useState("");
   const [covers, setCovers] = useState(4);
   const [service, setService] = useState("plated");
   const [context, setContext] = useState("restaurant");
@@ -43,12 +46,17 @@ export default function Generator() {
   };
 
   const onGenerate = async () => {
-    if (!dish.trim()) { setError(t("dishLabel")); return; }
+    if (fromIngredients && !ingredients.trim()) { setError(t("ingredientsLabel")); return; }
+    if (!fromIngredients && !dish.trim()) { setError(t("dishLabel")); return; }
     setError("");
     setLoading(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
-      const doc = await generateSheet({ dish: dish.trim(), covers, service_type: service, context, target_food_cost: cost, allergens_to_avoid: allergens, language: lang });
+      const doc = await generateSheet({
+        dish: fromIngredients ? "" : dish.trim(),
+        ingredients_text: fromIngredients ? ingredients.trim() : "",
+        covers, service_type: service, context, target_food_cost: cost, allergens_to_avoid: allergens, language: lang,
+      });
       router.push(`/sheet?id=${doc.id}`);
     } catch (e: any) {
       setError(e.message || "Failed");
@@ -63,24 +71,41 @@ export default function Generator() {
         <Pressable testID="back-button" onPress={() => router.back()} hitSlop={12}>
           <Feather name="arrow-left" size={22} color={colors.onSurface} />
         </Pressable>
-        <Text style={styles.headerTitle}>{t("generatorTitle")}</Text>
+        <Text style={styles.headerTitle}>{fromIngredients ? t("ingredientsMode") : t("generatorTitle")}</Text>
         <View style={{ width: 22 }} />
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={insets.top + 40}>
         <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + 120 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <Text style={styles.sub}>{t("generatorSub")}</Text>
+          <Text style={styles.sub}>{fromIngredients ? t("ingredientsSub") : t("generatorSub")}</Text>
 
-          <Text style={styles.label}>{t("dishLabel")}</Text>
-          <TextInput
-            testID="dish-input"
-            style={styles.input}
-            value={dish}
-            onChangeText={setDish}
-            placeholder={t("dishPh")}
-            placeholderTextColor={colors.muted}
-            multiline
-          />
+          {fromIngredients ? (
+            <>
+              <Text style={styles.label}>{t("ingredientsLabel")}</Text>
+              <TextInput
+                testID="ingredients-input"
+                style={[styles.input, { minHeight: 90 }]}
+                value={ingredients}
+                onChangeText={setIngredients}
+                placeholder={t("ingredientsPh")}
+                placeholderTextColor={colors.muted}
+                multiline
+              />
+            </>
+          ) : (
+            <>
+              <Text style={styles.label}>{t("dishLabel")}</Text>
+              <TextInput
+                testID="dish-input"
+                style={styles.input}
+                value={dish}
+                onChangeText={setDish}
+                placeholder={t("dishPh")}
+                placeholderTextColor={colors.muted}
+                multiline
+              />
+            </>
+          )}
 
           <View style={styles.rowBetween}>
             <Text style={styles.label}>{t("coversLabel")}</Text>
@@ -122,7 +147,7 @@ export default function Generator() {
         <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
           <Pressable testID="generate-button" style={[styles.generateBtn, loading && { opacity: 0.7 }]} onPress={onGenerate} disabled={loading}>
             <Feather name={loading ? "loader" : "cpu"} size={18} color={colors.onBrand} />
-            <Text style={styles.generateText}>{loading ? t("generating") : t("generate")}</Text>
+            <Text style={styles.generateText}>{loading ? t("generating") : (fromIngredients ? t("generateFromIngredients") : t("generate"))}</Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>

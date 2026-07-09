@@ -83,6 +83,8 @@ DEMO_IMAGE_BY_SLUG = {r["slug"]: r["image"] for r in DEMO_RECIPES}
 # ---------------- Models ----------------
 class GenerateRequest(BaseModel):
     dish: str = ""
+    ingredients_text: str = ""            # "from ingredients" mode: free-text list of ingredients on hand
+    exclude_dishes: List[str] = []        # dishes already proposed (for "suggest another dish")
     covers: int = 4
     service_type: str = "plated"          # plated | buffet | finger food
     context: str = "restaurant"           # restaurant | banqueting | catering
@@ -129,6 +131,7 @@ def guard_sheet_size(sheet: Dict[str, Any]):
 # ---------------- LLM ----------------
 SHEET_SCHEMA = """{
   "dish_name": string,
+  "proposed_reason": string or null (ONLY when the dish was chosen from a list of ingredients the cook has on hand: one short line explaining why this dish fits those ingredients and parameters; otherwise null),
   "category": one of ["starter","first","main","dessert","finger food"],
   "portions": integer (equal to requested covers),
   "service_type": string,
@@ -182,14 +185,30 @@ Scale all ingredient quantities to the requested number of covers. Be precise, r
 
 async def generate_sheet_llm(req: "GenerateRequest") -> Dict[str, Any]:
     allergens = ", ".join(req.allergens_to_avoid) if req.allergens_to_avoid else "none"
-    prompt = (
-        f"Create the technical sheet for this dish: {req.dish}\n"
-        f"Covers (portions): {req.covers}\n"
-        f"Service type: {req.service_type}\n"
-        f"Context: {req.context}\n"
-        f"Target food cost %: {req.target_food_cost}\n"
-        f"Allergens to AVOID (do not use these ingredients): {allergens}\n"
-    )
+    if req.ingredients_text.strip():
+        exclude = ", ".join(d for d in req.exclude_dishes if d) or "none"
+        prompt = (
+            f"The cook has these ingredients on hand: {req.ingredients_text.strip()}\n"
+            f"Choose ONE single, coherent, realistic dish/preparation that best uses these ingredients and suits the parameters below. "
+            f"Give it a proper dish name. You may add common pantry staples (oil, salt, aromatics, stock) but the dish MUST be centred on the given ingredients.\n"
+            f"Do NOT propose any of these already-suggested dishes — pick a genuinely different preparation: {exclude}.\n"
+            f"Set \"proposed_reason\" to ONE short line explaining why this dish fits these ingredients and parameters.\n"
+            f"Then produce the FULL technical sheet for that chosen dish, applying every professional rule.\n"
+            f"Covers (portions): {req.covers}\n"
+            f"Service type: {req.service_type}\n"
+            f"Context: {req.context}\n"
+            f"Target food cost %: {req.target_food_cost}\n"
+            f"Allergens to AVOID (do not use these ingredients): {allergens}\n"
+        )
+    else:
+        prompt = (
+            f"Create the technical sheet for this dish: {req.dish}\n"
+            f"Covers (portions): {req.covers}\n"
+            f"Service type: {req.service_type}\n"
+            f"Context: {req.context}\n"
+            f"Target food cost %: {req.target_food_cost}\n"
+            f"Allergens to AVOID (do not use these ingredients): {allergens}\n"
+        )
     chat = LlmChat(
         api_key=EMERGENT_LLM_KEY,
         session_id=f"gen-{uuid.uuid4()}",
@@ -302,6 +321,8 @@ async def generate(req: GenerateRequest, request: Request):
         req.covers = req.covers or 4
     else:
         check_rate(request)
+        req.ingredients_text = (req.ingredients_text or "")[:MAX_TEXT_CHARS]
+        req.dish = (req.dish or "")[:MAX_TEXT_CHARS]
 
     job_id = await create_job(lambda jid: run_generate_job(jid, req))
     return {"status": "pending", "job_id": job_id}

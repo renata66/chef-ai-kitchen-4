@@ -75,6 +75,20 @@ export default function Landing() {
             <Text style={[styles.unescoText, rtl && styles.rtlText]}>{t("unesco")}</Text>
           </View>
 
+          <Text style={styles.sectionTitle}>{t("yourRecipes")}</Text>
+          <View style={styles.modeRow}>
+            <Pressable testID="mode-have-dish" style={styles.modeCard} onPress={() => { Haptics.selectionAsync(); router.push("/generator"); }}>
+              <View style={styles.modeIcon}><Feather name="edit-3" size={20} color={colors.onBrand} /></View>
+              <Text style={styles.modeTitle}>{t("haveDish")}</Text>
+              <Text style={styles.modeSub}>{t("haveDishSub")}</Text>
+            </Pressable>
+            <Pressable testID="mode-have-ingredients" style={styles.modeCard} onPress={() => { Haptics.selectionAsync(); router.push("/generator?mode=ingredients"); }}>
+              <View style={[styles.modeIcon, { backgroundColor: colors.brandSecondary }]}><Feather name="shopping-bag" size={20} color={colors.onBrandSecondary} /></View>
+              <Text style={styles.modeTitle}>{t("haveIngredients")}</Text>
+              <Text style={styles.modeSub}>{t("haveIngredientsSub")}</Text>
+            </Pressable>
+          </View>
+
           <Text style={styles.sectionTitle}>{t("demoRecipes")}</Text>
           {demos.length === 0 ? (
             <ActivityIndicator color={colors.brand} style={{ marginVertical: spacing.lg }} />
@@ -154,6 +168,11 @@ const styles = StyleSheet.create({
   demoLink: { flexDirection: "row", alignItems: "center", gap: 6 },
   demoLinkText: { fontFamily: body, fontSize: font.base, fontWeight: "700", color: colors.brand },
   toolsRow: { flexDirection: "row", gap: spacing.sm },
+  modeRow: { flexDirection: "row", gap: spacing.md },
+  modeCard: { flex: 1, backgroundColor: colors.surfaceSecondary, borderRadius: radius.lg, padding: spacing.lg, borderWidth: 1, borderColor: colors.border, gap: spacing.sm, ...shadow },
+  modeIcon: { width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
+  modeTitle: { fontFamily: display, fontSize: font.lg, fontWeight: "700", color: colors.onSurface },
+  modeSub: { fontFamily: body, fontSize: font.sm, color: colors.onSurfaceTertiary, lineHeight: 18 },
   toolCard: { flex: 1, backgroundColor: colors.surfaceSecondary, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, paddingVertical: spacing.lg, paddingHorizontal: spacing.sm, alignItems: "center", gap: spacing.sm, ...shadow },
   toolText: { fontFamily: body, fontSize: font.sm, fontWeight: "700", color: colors.onSurface, textAlign: "center" },
   footer: { fontFamily: body, fontSize: font.sm, color: colors.muted, textAlign: "center", lineHeight: 20, marginTop: spacing.xl, marginBottom: spacing.md },
