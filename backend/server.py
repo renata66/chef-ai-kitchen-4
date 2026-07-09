@@ -51,6 +51,24 @@ LANGUAGE_NAMES = {
     "zh": "Chinese", "ja": "Japanese", "ko": "Korean",
 }
 
+SHARE_CTA = {
+    "en": "Made with Chef AI — create your own technical sheet",
+    "it": "Creato con Chef AI — crea la tua scheda tecnica",
+    "de": "Erstellt mit Chef AI — erstelle dein eigenes Datenblatt",
+    "fr": "Créé avec Chef AI — créez votre propre fiche technique",
+    "es": "Hecho con Chef AI — crea tu propia ficha técnica",
+    "pt": "Feito com Chef AI — crie a sua ficha técnica",
+    "ro": "Creat cu Chef AI — creează-ți propria fișă tehnică",
+    "ru": "Сделано в Chef AI — создайте свою техкарту",
+    "pl": "Stworzone w Chef AI — stwórz własną kartę techniczną",
+    "ar": "صُنع باستخدام Chef AI — أنشئ بطاقتك الفنية",
+    "hi": "Chef AI से बना — अपनी तकनीकी शीट बनाएँ",
+    "ur": "Chef AI سے بنایا گیا — اپنی تکنیکی شیٹ بنائیں",
+    "zh": "由 Chef AI 制作 — 创建你自己的技术表",
+    "ja": "Chef AI で作成 — 自分の技術シートを作る",
+    "ko": "Chef AI로 제작 — 나만의 기술 시트 만들기",
+}
+
 DEMO_RECIPES = [
     {"slug": "ravioli-amarone", "image": "amarone-tortelli.jpg", "dish": "Ravioli all'Amarone (pasta kneaded with Amarone della Valpolicella wine), signature dish", "category_hint": "first"},
     {"slug": "bigoli-ragu", "image": "duck-ragout-bigoli.jpg", "dish": "Bigoli al ragù d'anatra (thick Veronese fresh pasta with slow-cooked duck ragù, the traditional Venetian version)", "category_hint": "first"},
@@ -515,6 +533,7 @@ ul,ol{{padding-{'right' if rtl else 'left'}:18px;font-size:14px}}li{{margin-bott
 .box{{background:#F0EBE1;padding:12px 16px;border-radius:10px;font-size:14px;margin-top:10px}}
 .cost{{font-weight:bold;font-size:16px}}
 .brand{{text-align:center;color:#8A827A;font-size:12px;margin-top:24px}}
+.cta{{display:block;text-align:center;margin-top:26px;background:#A64B2A;color:#fff;text-decoration:none;padding:14px 18px;border-radius:10px;font-weight:bold;font-size:15px}}
 .badge{{display:inline-block;background:#606F49;color:#fff;padding:3px 10px;border-radius:999px;font-size:11px;letter-spacing:1px}}
 </style></head><body><div class="wrap">
 <div class="kicker">CHEF AI · VERONA 1935</div>
@@ -528,6 +547,7 @@ ul,ol{{padding-{'right' if rtl else 'left'}:18px;font-size:14px}}li{{margin-bott
 <h2>HACCP</h2><div class="box">Core temp: {e(str(haccp.get('core_temp','')))} · Blast chill: {'Yes' if haccp.get('blast_chill') else 'No'} · Storage: {e(str(haccp.get('storage','')))} ({e(str(haccp.get('storage_duration','')))}) · Regeneration: {e(str(haccp.get('regeneration','')))}</div>
 <h2>Execution — Plated</h2><p>{e(str(exec_.get('plated','')))}</p>
 <h2>Execution — Buffet</h2><p>{e(str(buf.get('container','')))} · {e(str(buf.get('holding','')))} · {e(str(buf.get('max_exposure','')))}</p>
+<a class="cta" href="{e(PUBLIC_URL)}">{e(SHARE_CTA.get(lang, SHARE_CTA['en']))} →</a>
 <div class="brand">Built by a family food business — Verona, Italy, since 1935 · Shared with Chef AI</div>
 </div></body></html>"""
 
